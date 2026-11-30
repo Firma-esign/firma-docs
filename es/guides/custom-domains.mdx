@@ -4,7 +4,7 @@ icon: "globe"
 description: "Configura los registros DNS de un dominio de correo personalizado, comprende cada estado de verificación y resuelve conflictos de selectores DKIM con otros proveedores."
 ---
 
-Los dominios personalizados permiten que los correos de solicitudes de firma se envíen desde tu propio dominio en lugar del dominio predeterminado de Firma. Esta guía explica por qué eso importa, exactamente qué registros DNS necesitas y cómo resolver los conflictos y estados bloqueados que surgen con más frecuencia.
+Los dominios personalizados permiten que los correos de solicitudes de firma se envíen desde tu propio dominio en lugar del dominio predeterminado de Firma. Esta guía explica por qué eso importa, qué registros DNS necesitas y cómo resolver los conflictos y estados bloqueados que surgen con más frecuencia.
 
 <Note>
   Esta guía se centra en la mecánica de DNS y la resolución de problemas. Para ver los cuerpos completos de solicitud/respuesta de cada endpoint de dominios, consulta [Dominios de correo personalizados](/guides/white-labeling#custom-email-domains) en la guía de White Labeling.
@@ -14,7 +14,7 @@ Los dominios personalizados permiten que los correos de solicitudes de firma se 
 
 ## Por qué configurar un dominio personalizado
 
-**Reputación del remitente.** El correo enviado desde el dominio de envío compartido de Firma lleva la reputación de Firma, no la tuya. Un dominio personalizado verificado envía bajo tus propios registros SPF/DKIM/DMARC, de modo que tu historial de envío y tu reputación se acumulan de forma independiente y no se ven afectados por otros clientes de Firma.
+**Reputación del remitente.** El correo enviado desde el dominio de envío compartido de Firma lleva la reputación de Firma, no la tuya. Un dominio personalizado verificado envía con registros SPF y DKIM publicados en tu propio DNS, de modo que tu historial de envío y tu reputación se acumulan de forma independiente y no se ven afectados por otros clientes de Firma.
 
 **Marca.** Los destinatarios ven las invitaciones de firma desde `noreply@sign.yourcompany.com` en lugar de una dirección de firma.dev, reforzando que la solicitud viene de ti.
 
@@ -24,14 +24,32 @@ Los dominios personalizados pueden configurarse a nivel de empresa (predetermina
 
 ## Registros DNS que necesitarás
 
-Configurar un dominio requiere tres registros DNS una vez finalizado, más un registro TXT anterior para probar la propiedad:
+**Agrega exactamente los registros que Firma indica para tu dominio, con el mismo tipo, nombre y valor.** El proveedor de correo de Firma emite la lista cuando finalizas el dominio. Puedes leerla en el array `dns_records` de las respuestas de `finalize` y `verify-dns`, y en el panel: selecciona **Registros del Dominio** en la fila del dominio para abrir el diálogo **Registros DNS**. No copies registros de las instrucciones de otro proveedor, y no des por hecho que tu lista coincide con el ejemplo de abajo. La lista que muestra tu dominio es la que cuenta.
+
+Configurar un dominio requiere un registro TXT para probar la propiedad y, después, los registros que se emiten al finalizar. Un conjunto típico se ve así:
 
 | Registro | Propósito |
 | --- | --- |
 | TXT `_firma-verification.<domain>` | Prueba única de que controlas el dominio, verificada antes de que Firma toque la configuración de envío DNS |
-| TXT `@` (SPF) | Autoriza a la infraestructura de envío de Firma a enviar correo en nombre de tu dominio |
-| CNAME `resend._domainkey` | Clave DKIM que permite a los servidores de correo receptores verificar criptográficamente que el mensaje no fue alterado en tránsito |
-| TXT `_dmarc` | Indica a los servidores receptores qué hacer con el correo que falla SPF/DKIM (Firma establece un valor predeterminado permisivo) |
+| TXT `resend._domainkey` (DKIM) | Clave pública que permite a los servidores de correo receptores verificar criptográficamente que el mensaje no fue alterado en tránsito |
+| TXT `send` (SPF) | Autoriza a la infraestructura de envío de Firma a enviar correo en nombre de tu dominio |
+| MX `send` (SPF) | Recibe los avisos de rebotes y quejas del correo enviado desde tu dominio. Se aplica solo al subdominio `send`, por lo que no cambia cómo reciben correo tus propios buzones |
+| CNAME `rsend` (SPF, "Forge") | Registro relacionado con SPF que apunta a `send.forge.rmta.net`. Consulta [El registro Forge](#el-registro-forge) |
+
+Los nombres se muestran relativos a tu dominio, así que `send` significa `send.<domain>`. Algunos proveedores de DNS agregan tu dominio automáticamente; si el tuyo lo hace, escribe solo la etiqueta.
+
+Los dominios configurados antes pueden mostrar tres registros en su lugar: el registro DKIM y los dos registros `send`, sin el CNAME de Forge. Agrega lo que muestre tu propia lista.
+
+Firma no emite un registro DMARC (`_dmarc`), y la verificación no depende de uno. Si quieres publicar una política DMARC para tu dominio, consulta [la guía de DMARC de Resend](https://resend.com/docs/dashboard/domains/dmarc).
+
+### El registro Forge
+
+El CNAME que apunta a `send.forge.rmta.net` es el registro que Resend, el proveedor de correo de Firma, llama **registro Forge**. La referencia de API de Resend para [Retrieve Domain](https://resend.com/docs/api-reference/domains/get-domain) lo describe como el registro `SPF` de tipo `CNAME` que apunta a `send.forge.rmta.net`, y [Enable Forge](https://resend.com/docs/api-reference/domains/enable-forge) documenta la función Forge a la que pertenece. Si tu equipo de TI pregunta por él:
+
+- **Qué es.** Un registro relacionado con SPF. [La guía de dominios de Resend](https://resend.com/docs/dashboard/domains/manage-domains) explica que los registros relacionados con SPF no siempre son registros TXT y MX: Resend puede generar registros CNAME que apuntan a hosts con la información necesaria para la verificación relacionada con SPF.
+- **A qué afecta.** Solo al nombre en el que se crea, por ejemplo `rsend.<domain>`. No cambia los registros SPF, MX ni DKIM de tu dominio raíz, ni ningún otro registro que ya publiques. No es un registro de seguimiento de aperturas o clics; Resend usa otros hosts para el seguimiento.
+- **Su etiqueta de host puede variar.** La documentación de Resend muestra el host como `mail` en un ejemplo y como `forge` en otro, y la tabla de arriba usa `rsend`. Usa siempre el nombre que muestre tu propia lista.
+- **Por qué importa.** Un dominio nuevo se marca como verificado solo cuando todos los registros de su lista han sido verificados, incluido el registro Forge. Hasta entonces el dominio permanece en **No Verificado** y Firma no envía desde él: el correo sale desde el dominio verificado de tu empresa si existe, y si no, desde el remitente predeterminado de Firma. Cuando se verifica el último registro, el dominio pasa a **Verificado** y Firma empieza a enviar desde tu dominio.
 
 <Steps>
   <Step title="Agrega el dominio">
@@ -58,27 +76,36 @@ Configurar un dominio requiere tres registros DNS una vez finalizado, más un re
      -H "Authorization: YOUR_API_KEY"
     ```
 
-    Esto registra el dominio con el proveedor de correo de Firma y devuelve los registros SPF, DKIM y DMARC para agregar:
+    Esto registra el dominio con el proveedor de correo de Firma y devuelve en `dns_records` los registros que debes agregar. Una respuesta típica lista estos registros:
 
     | Tipo | Nombre | Valor |
     | --- | --- | --- |
-    | TXT | `@` | `v=spf1 include:amazonses.com ~all` |
-    | CNAME | `resend._domainkey` | `resend._domainkey.amazonses.com` |
-    | TXT | `_dmarc` | `v=DMARC1; p=none;` |
+    | TXT | `resend._domainkey` | `p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC...` (tu clave pública DKIM) |
+    | MX | `send` | `feedback-smtp.us-east-1.amazonses.com` (prioridad `10`) |
+    | TXT | `send` | `v=spf1 include:amazonses.com ~all` |
+    | CNAME | `rsend` | `send.forge.rmta.net` |
+
+    El orden, y los nombres y valores exactos, pueden diferir entre dominios. Cópialos de tu propia respuesta.
 
     <Warning>
-      Si la finalización del dominio falla porque el dominio ya está registrado en otra cuenta de Resend, consulta [¿Ya usas Resend para tu propio correo?](#¿ya-usas-resend-para-tu-propio-correo) más abajo. El trabajo en segundo plano de finalización automática (se ejecuta en un plazo de ~5 minutos) establece `status_message: "resend_conflict"` en el registro del dominio - verifica el estado del dominio mediante `GET /company/domains` para detectarlo.
+      Si la finalización del dominio falla porque el dominio ya está registrado en otra cuenta de Resend, consulta [¿Ya usas Resend para tu propio correo?](#¿ya-usas-resend-para-tu-propio-correo) más abajo. El trabajo en segundo plano de finalización automática (se ejecuta en un plazo de ~5 minutos) marca el dominio como en conflicto, y el panel lo muestra con una insignia de **Conflicto de Dominio** en el dominio.
     </Warning>
   </Step>
   <Step title="Agrega los registros DNS y verifica">
-    Agrega los tres registros y luego activa una verificación:
+    Agrega todos los registros de la lista y luego activa una verificación:
 
     ```bash
     curl -X POST https://api.firma.dev/functions/v1/signing-request-api/company/domains/{domain_id}/verify-dns \
      -H "Authorization: YOUR_API_KEY"
     ```
 
+    En el panel, la misma comprobación se ejecuta desde el botón **Verificar Configuración** del diálogo **Registros DNS**.
+
     La propagación de DNS normalmente tarda minutos, pero puede llegar a tardar hasta 48 horas. Es normal llamar a `verify-dns` más de una vez mientras los registros se propagan.
+
+    El dominio se marca como verificado, y Firma empieza a enviar desde él, solo cuando todos los registros de la lista han sido verificados. Hasta entonces `verified` es `false`, el `status` de cada registro en `dns_records` indica cuál sigue pendiente, y Firma todavía no envía desde este dominio.
+
+    Si el proveedor de correo no detecta los registros en unas 72 horas, informa el dominio como fallido y el dominio muestra **Fallido**. Corrige los registros y llama a `verify-dns` de nuevo.
   </Step>
 </Steps>
 
@@ -90,7 +117,7 @@ Consulta la [Referencia de la API de Dominios de Correo](/es/api-reference/email
 
 El fallo de configuración más común: **ya tienes este dominio registrado en tu propia cuenta de Resend** para tu propio correo transaccional (restablecimiento de contraseñas, notificaciones, etc.).
 
-Firma envía a través de su propia cuenta de Resend por debajo. Resend no permite que el mismo dominio se registre bajo dos cuentas distintas a la vez. Cuando el trabajo en segundo plano de finalización automática de Firma detecta un conflicto, establece `status_message: "resend_conflict"` en el registro del dominio. Esto aparece en el panel como una insignia de **Conflicto de Dominio** en el dominio.
+Firma envía a través de su propia cuenta de Resend por debajo. Resend no permite que el mismo dominio se registre bajo dos cuentas distintas a la vez. Cuando el trabajo en segundo plano de finalización automática de Firma detecta un conflicto, marca el dominio. Esto aparece en el panel como una insignia de **Conflicto de Dominio** en el dominio.
 
 <Tip>
   **La solución siempre es usar un subdominio.** En lugar de agregar `acme.com` (que ya has registrado con tu propia cuenta de Resend), agrega un subdominio dedicado como `sign.acme.com` o `notify.acme.com`. Un subdominio es un nombre de host distinto para Resend, por lo que puede registrarse y verificarse de forma independiente - no entrará en conflicto con el registro existente del dominio principal, y su registro DKIM (`resend._domainkey.sign.acme.com`) es un nombre DNS diferente al existente (`resend._domainkey.acme.com`).
@@ -104,15 +131,11 @@ Este también es el patrón correcto incluso si no usas Resend directamente tú 
 
 Más allá del conflicto directo con Resend descrito arriba, hay dos restricciones de DNS más generales que suelen confundir a la gente cuando un dominio ya envía correo a través de otro proveedor (Google Workspace, Microsoft 365, SendGrid, Mailgun, Postmark, etc.):
 
-**SPF: solo se permite un registro por dominio.** Si `acme.com` ya tiene un registro TXT de SPF para otro proveedor (por ejemplo, `v=spf1 include:_spf.google.com ~all`), no agregues un segundo registro TXT en `@` para el `include:amazonses.com` de Firma. Dos registros SPF en el mismo nombre provocan un fallo permanente de SPF (`permerror`) para **todos** los remitentes del dominio, no solo Firma. En su lugar, combina el mecanismo en tu registro existente:
+**SPF: solo se permite un registro SPF por nombre.** Los registros SPF de Firma se publican en el subdominio `send` (por ejemplo, `send.acme.com`), no en tu dominio raíz, así que no chocan con el registro SPF que ya publicas en `acme.com` para Google Workspace, Microsoft 365 u otro proveedor. Deja tu registro SPF raíz existente como está; no hay nada que combinar en él. Solo hay conflicto si un nombre que Firma lista, como `send.acme.com`, ya contiene otro registro TXT de SPF. Dos registros SPF en el mismo nombre provocan un fallo permanente de SPF (`permerror`) para **todos** los remitentes que usan ese nombre. Un nombre que contiene un CNAME tampoco puede contener ningún otro registro. Si un nombre de la lista ya está ocupado, usa un subdominio dedicado para Firma, como se describe arriba, de modo que todos los nombres que Firma lista queden bajo ese subdominio.
 
-```
-v=spf1 include:_spf.google.com include:amazonses.com ~all
-```
+**DMARC: Firma no emite un registro DMARC.** No hay nada que agregar ni combinar. Si `_dmarc.acme.com` ya existe, deja tu política como está. Si agregaste un registro `_dmarc` con `p=none` siguiendo una versión anterior de esta guía, puedes conservarlo o eliminarlo; la verificación no depende de él.
 
-**DMARC: solo un registro de política tiene sentido por dominio.** Si `_dmarc.acme.com` ya existe con una política como `p=quarantine` o `p=reject`, no agregues un segundo registro `_dmarc` con el valor predeterminado `p=none` de Firma. Varios registros TXT de `_dmarc` hacen que el procesamiento de DMARC sea indefinido para los servidores de correo que lo verifican. Mantén tu política existente, más estricta - seguirá aplicándose al correo de Firma siempre que SPF y DKIM pasen.
-
-**Los selectores DKIM de otros proveedores normalmente no colisionan.** Cada proveedor usa su propio nombre de selector CNAME (Google usa `google._domainkey`, Microsoft usa `selector1._domainkey`/`selector2._domainkey`, SendGrid usa su propio selector personalizado, y así sucesivamente), por lo que DKIM en sí rara vez es el problema fuera del conflicto específico con Resend descrito arriba. Si te encuentras con una colisión DKIM inesperada con un proveedor distinto de Resend, usar un subdominio la resuelve de la misma manera.
+**Los selectores DKIM de otros proveedores normalmente no colisionan.** Cada proveedor usa su propio nombre de selector DKIM (Google usa `google._domainkey`, Microsoft usa `selector1._domainkey`/`selector2._domainkey`, SendGrid usa su propio selector personalizado, y así sucesivamente), por lo que DKIM en sí rara vez es el problema fuera del conflicto específico con Resend descrito arriba. Si te encuentras con una colisión DKIM inesperada con un proveedor distinto de Resend, usar un subdominio la resuelve de la misma manera.
 
 ---
 
@@ -123,19 +146,19 @@ Un dominio avanza a través de dos campos de estado independientes a medida que 
 | Insignia | `verification_status` | `domain_status` | Significado |
 | --- | --- | --- | --- |
 | Pending Ownership | `0` | `0` | Esperando el registro TXT `_firma-verification` y una llamada a `verify-ownership` |
-| Configuring | `1` | `0` | Propiedad confirmada, esperando `finalize` para registrarse con el proveedor de correo y emitir los registros SPF/DKIM/DMARC |
-| Not Verified | `2` | `0` | Registros emitidos, esperando la propagación de DNS y una llamada exitosa a `verify-dns` |
+| Configuring | `1` | `0` | Propiedad confirmada, esperando `finalize` para registrarse con el proveedor de correo y emitir los registros DNS |
+| Not Verified | `2` | `0` | Registros emitidos, esperando la propagación de DNS y a que se verifiquen todos los registros listados (`verify-dns` comprueba bajo demanda). Un solo registro pendiente basta para mantener el dominio aquí |
 | Verified | `2` | `1` | Completamente verificado y enviando correo |
 | Failed | `2` | `2` | La verificación falló, o un dominio que estaba previamente verificado dejó de pasar las comprobaciones |
 | Domain Conflict | cualquiera | cualquiera | Consulta [¿Ya usas Resend para tu propio correo?](#¿ya-usas-resend-para-tu-propio-correo) |
 
 ### Bloqueado en "Configuring"
 
-Si un dominio permanece en `verification_status = 1` durante más de unos minutos sin avanzar, el trabajo en segundo plano de Firma reintenta automáticamente la llamada a `finalize`. Si sigue bloqueado después de eso, la causa subyacente casi siempre es el conflicto con Resend descrito arriba - verifica si el `status_message` del dominio es `resend_conflict` mediante `GET /company/domains` antes de contactar con soporte.
+Si un dominio permanece en `verification_status = 1` durante más de unos minutos sin avanzar, el trabajo en segundo plano de Firma reintenta automáticamente la llamada a `finalize`. Si sigue bloqueado después de eso, la causa subyacente casi siempre es el conflicto con Resend descrito arriba - busca la insignia de **Conflicto de Dominio** en el dominio dentro del panel antes de contactar con soporte.
 
 ### Un dominio verificado muestra "Failed" más tarde
 
-A diferencia de `verification_status`, `domain_status` **sí puede** retroceder de `1` (Verified) a `2` (Failed). Firma vuelve a comprobar el DNS periódicamente en segundo plano, y si un registro previamente verificado se elimina o cambia más tarde - por ejemplo, migras de proveedor de DNS y el CNAME no se traslada - el dominio pasa a Failed. Vuelve a agregar el/los registro(s) faltante(s) y llama a `verify-dns` de nuevo para restaurarlo.
+A diferencia de `verification_status`, `domain_status` **sí puede** retroceder de `1` (Verified) a `2` (Failed). Firma vuelve a comprobar el DNS periódicamente en segundo plano, y si un registro previamente verificado se elimina o cambia más tarde - por ejemplo, migras de proveedor de DNS y uno de los registros no se traslada - el dominio pasa a Failed. Vuelve a agregar el/los registro(s) faltante(s) y llama a `verify-dns` de nuevo para restaurarlo.
 
 ---
 
@@ -143,8 +166,8 @@ A diferencia de `verification_status`, `domain_status` **sí puede** retroceder 
 
 Como `verify-dns` vuelve a comprobar en tiempo real contra el proveedor de correo en cada llamada, volver a llamarlo en un dominio que ya está completamente verificado puede ocasionalmente reportar un contratiempo transitorio aunque en realidad no haya ningún problema:
 
-- **En la API**, el campo `verified` de nivel superior y la cadena `message` en una respuesta de `verify-dns` reflejan esa comprobación en vivo específica, no el registro almacenado. Si el proveedor tiene un fallo momentáneo, puedes obtener `"verified": false` con un mensaje de "aún no verificado" en el mismo cuerpo de respuesta donde `domain.domain_status` sigue mostrando correctamente `1` (Verified). **Confía en `domain.domain_status`, no en el `verified`/`message` de nivel superior, al volver a comprobar un dominio ya verificado.**
-- **En el panel**, la insignia de estado en la parte superior de la fila del dominio es la autoritativa - se lee del registro almacenado. El diálogo de detalle "Domain Records" muestra comprobaciones de registros individuales (TXT/CNAME/DMARC) que ocasionalmente pueden retrasarse y mostrar un registro individual como aún pendiente, incluso cuando la insignia general ya indica Verified. Si ambos no coinciden, confía en la insignia superior.
+- **En la API**, el campo `verified` de nivel superior y la cadena `message` en una respuesta de `verify-dns` reflejan esa comprobación en vivo específica, no el registro almacenado. Si el proveedor tiene un fallo momentáneo, puedes obtener `"verified": false` con un mensaje de "aún no verificado" en el mismo cuerpo de respuesta donde `domain.domain_status` sigue mostrando correctamente `1` (Verified). Lo mismo ocurre si el proveedor lista un registro adicional en un dominio que ya está verificado: `verified` sigue siendo `false` hasta que se agregue ese registro, pero `domain.domain_status` sigue siendo `1` y el correo sigue enviándose desde tu dominio. **Confía en `domain.domain_status`, no en el `verified`/`message` de nivel superior, al volver a comprobar un dominio ya verificado.**
+- **En el panel**, la insignia de estado en la parte superior de la fila del dominio es la autoritativa - se lee del registro almacenado. El diálogo de detalle "Registros del Dominio" muestra el estado de cada registro listado, y un registro individual puede retrasarse ocasionalmente y mostrarse como aún pendiente, incluso cuando la insignia general ya indica Verified. Si ambos no coinciden, confía en la insignia superior.
 
 Si un dominio muestra Verified en el panel, está enviando correo correctamente sin importar lo que reporte una única llamada de reverificación un momento después.
 

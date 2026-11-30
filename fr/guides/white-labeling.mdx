@@ -468,27 +468,33 @@ curl -X POST https://api.firma.dev/functions/v1/signing-request-api/company/doma
     "domain_status": 0
   },
   "dns_records": [
-    { "type": "TXT", "name": "@", "value": "v=spf1 include:amazonses.com ~all", "ttl": "Auto", "status": "pending" },
-    { "type": "CNAME", "name": "resend._domainkey", "value": "resend._domainkey.amazonses.com", "ttl": "Auto", "status": "pending" },
-    { "type": "TXT", "name": "_dmarc", "value": "v=DMARC1; p=none;", "ttl": "Auto", "status": "pending" }
+    { "type": "TXT", "name": "resend._domainkey", "value": "p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC...", "ttl": "Auto", "status": "not_started" },
+    { "type": "MX", "name": "send", "value": "feedback-smtp.us-east-1.amazonses.com", "ttl": "Auto", "priority": 10, "status": "not_started" },
+    { "type": "TXT", "name": "send", "value": "v=spf1 include:amazonses.com ~all", "ttl": "Auto", "status": "not_started" },
+    { "type": "CNAME", "name": "rsend", "value": "send.forge.rmta.net", "ttl": "Auto", "status": "not_started" }
   ],
-  "next_step": "Add these DNS records, then call POST /company/domains/{id}/verify-dns to complete verification"
+  "next_step": "Add these DNS records, then call verify-dns endpoint to complete verification"
 }
 ```
 
+Les enregistrements, leur ordre et leurs valeurs proviennent du fournisseur de messagerie de Firma et peuvent différer d'un domaine à l'autre. Utilisez ceux de votre propre réponse.
+
 #### Étape 5 : Ajoutez les enregistrements DNS
 
-Ajoutez les trois enregistrements DNS à votre domaine :
+Ajoutez exactement les enregistrements listés dans `dns_records`, avec les mêmes type, nom et valeur. Un ensemble typique ressemble à ceci :
 
-| Type  | Nom                | Valeur                               |
-| ----- | ------------------- | ----------------------------------- |
-| TXT   | `@`                 | `v=spf1 include:amazonses.com ~all` |
-| CNAME | `resend._domainkey` | `resend._domainkey.amazonses.com`   |
-| TXT   | `_dmarc`            | `v=DMARC1; p=none;`                 |
+| Type  | Nom                 | Valeur                                                                          |
+| ----- | ------------------- | ------------------------------------------------------------------------------- |
+| TXT   | `resend._domainkey` | `p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC...` (votre clé publique DKIM)        |
+| MX    | `send`              | `feedback-smtp.us-east-1.amazonses.com` (priorité `10`)                         |
+| TXT   | `send`              | `v=spf1 include:amazonses.com ~all`                                             |
+| CNAME | `rsend`             | `send.forge.rmta.net`                                                           |
+
+Les domaines configurés plus tôt peuvent lister trois enregistrements à la place, sans le CNAME. Le CNAME est l'enregistrement que Resend, le fournisseur de messagerie de Firma, appelle l'enregistrement Forge. Il n'affecte que le nom sur lequel il est créé, et le domaine n'est pas vérifié tant que celui-ci ne l'est pas aussi. Consultez [Enregistrement Forge](/fr/guides/custom-domains#enregistrement-forge) pour plus de détails. Firma n'émet pas d'enregistrement DMARC.
 
 #### Étape 6 : Vérifiez les enregistrements DNS
 
-Une fois les enregistrements DNS ajoutés, vérifiez-les :
+Une fois tous les enregistrements DNS listés ajoutés, vérifiez-les :
 
 ```bash
 curl -X POST https://api.firma.dev/functions/v1/signing-request-api/company/domains/{domain_id}/verify-dns \
@@ -509,12 +515,37 @@ curl -X POST https://api.firma.dev/functions/v1/signing-request-api/company/doma
     "is_primary": true
   },
   "dns_records": [
-    { "type": "TXT", "name": "@", "value": "v=spf1 include:amazonses.com ~all", "status": "verified" },
-    { "type": "CNAME", "name": "resend._domainkey", "value": "resend._domainkey.amazonses.com", "status": "verified" },
-    { "type": "TXT", "name": "_dmarc", "value": "v=DMARC1; p=none;", "status": "verified" }
+    { "type": "TXT", "name": "resend._domainkey", "value": "p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC...", "ttl": "Auto", "status": "verified" },
+    { "type": "MX", "name": "send", "value": "feedback-smtp.us-east-1.amazonses.com", "ttl": "Auto", "priority": 10, "status": "verified" },
+    { "type": "TXT", "name": "send", "value": "v=spf1 include:amazonses.com ~all", "ttl": "Auto", "status": "verified" },
+    { "type": "CNAME", "name": "rsend", "value": "send.forge.rmta.net", "ttl": "Auto", "status": "verified" }
   ]
 }
 ```
+
+**Réponse (un enregistrement listé est encore en attente)** :
+
+```json
+{
+  "verified": false,
+  "message": "Some DNS records are not yet verified. Please check your DNS configuration.",
+  "domain": {
+    "id": "123e4567-e89b-12d3-a456-426614174000",
+    "domain": "acme.com",
+    "verification_status": 2,
+    "domain_status": 0,
+    "is_primary": true
+  },
+  "dns_records": [
+    { "type": "TXT", "name": "resend._domainkey", "value": "p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC...", "ttl": "Auto", "status": "verified" },
+    { "type": "MX", "name": "send", "value": "feedback-smtp.us-east-1.amazonses.com", "ttl": "Auto", "priority": 10, "status": "verified" },
+    { "type": "TXT", "name": "send", "value": "v=spf1 include:amazonses.com ~all", "ttl": "Auto", "status": "verified" },
+    { "type": "CNAME", "name": "rsend", "value": "send.forge.rmta.net", "ttl": "Auto", "status": "pending" }
+  ]
+}
+```
+
+Le domaine est marqué comme vérifié, et Firma commence à envoyer depuis celui-ci, uniquement une fois que chaque enregistrement listé a été vérifié. D'ici là, `verified` vaut `false`, le `status` de chaque enregistrement indique lequel est encore en attente, et Firma n'envoie pas encore depuis ce domaine.
 
 #### Étape 7 : Définir comme domaine principal (facultatif)
 
@@ -1010,7 +1041,7 @@ await fetch(
   { method: 'POST', headers: { 'Authorization': API_KEY } }
 )
 
-// Finaliser (renvoie les enregistrements SPF, DKIM, DMARC)
+// Finaliser (renvoie les enregistrements DNS à ajouter)
 const finalizeResponse = await fetch(
   `https://api.firma.dev/functions/v1/signing-request-api/workspace/${workspace.id}/domains/${domainId}/finalize`,
   { method: 'POST', headers: { 'Authorization': API_KEY } }
@@ -1093,7 +1124,7 @@ function AcmeSigningApp({ signingRequestUserId }) {
 ### Configuration du domaine d'email
 
 - Utilisez un sous-domaine (par exemple, `sign.yourcompany.com`) plutôt que votre domaine principal
-- Configurez tous les enregistrements DNS (SPF, DKIM, DMARC) pour une délivrabilité optimale
+- Ajoutez tous les enregistrements DNS que Firma liste pour le domaine (SPF, DKIM et tout autre enregistrement affiché) ; le domaine n'est vérifié, et utilisé pour l'envoi, qu'une fois qu'ils ont tous été vérifiés
 - Surveillez les taux de rebond des emails et ajustez si nécessaire
 - Testez la distribution des emails avant la mise en production avec les clients
 
@@ -1131,9 +1162,9 @@ function AcmeSigningApp({ signingRequestUserId }) {
 
 - Enregistrements pas encore propagés
 - Valeurs d'enregistrement incorrectes
-- Enregistrements manquants
+- Enregistrements manquants (ajoutez tous les enregistrements de la liste, y compris le CNAME s'il y en a un)
 
-**Solution** : Appelez `GET /company/domains/{id}` ou `verify-dns` pour voir quels enregistrements spécifiques sont en attente
+**Solution** : Appelez `GET /company/domains/{id}` ou `verify-dns` pour voir quels enregistrements spécifiques sont en attente ; chaque enregistrement de `dns_records` possède son propre `status`
 
 ### L'iframe de signature ne se charge pas
 

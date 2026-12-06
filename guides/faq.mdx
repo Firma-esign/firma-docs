@@ -20,6 +20,8 @@ Yes. Your account's main key is on the dashboard's **Dashboard** page; each work
 
 No, Firma.dev doesn't offer a separate trial period or sandbox account, and test mode doesn't cost anything to use. Test-key requests are still subject to the normal API rate limits, same as live requests, and the embeddable editors and hosted signing page behave identically in test mode and live mode.
 
+Test requests email the real recipient addresses you give them. Each subject starts with `[TEST]`, the documents are watermarked, and no credit is used. To avoid emailing real people, use your own email addresses as recipients, or turn off **Send Signing Email** (`settings.send_signing_email: false`) and open the signing link yourself.
+
 **See:** [API Authentication & JWT Tokens](/guides/authentication#test-mode-live-vs-test-keys), [Complete Setup Guide](/guides/complete-setup-guide#start-in-test-mode)
 
 </Accordion>
@@ -90,7 +92,9 @@ The API covers the full e-signature workflow, from creating a signing request to
 
 <Accordion title="How do I contact Firma.dev support? Is there a support email?">
 
-Use the built-in Help: open **Help** in the sidebar and ask your question. If the answer doesn't solve it, click **Contact support** under the answer to submit a support ticket. The ticket includes your conversation, so you don't need to repeat it.
+Use the built-in Help: open **Help** in the sidebar and ask your question. Under the latest answer are a thumbs-up (**Helpful**) button, a thumbs-down (**Not helpful**) button, and a **Contact support** link. If the answer doesn't solve it, click **Contact support** to open a support ticket prefilled with your conversation, so you don't need to repeat it. For sales, partnership, or due-diligence questions, use the same **Contact support** link.
+
+There is no support email address. To report a security vulnerability, email security@firma.dev (see [Security](/guides/security#responsible-disclosure)).
 
 </Accordion>
 
@@ -153,6 +157,36 @@ Yes, auto-recharge is available. Buy credits any time from **Account > Credits &
 ## Sending signing requests
 
 <AccordionGroup>
+
+<Accordion title="How do I send my first signing request from a PDF in the dashboard?">
+
+1. Open **Workspaces** in the sidebar, open your workspace, and select the **Signing Requests** tab.
+2. Click **Send New Signing Request** and choose **One-Off Document**.
+3. Enter a **Document Name**, choose your PDF (a Word file is converted to PDF), and click **Create**. The signing request editor opens.
+4. On the **Signers** tab (users icon), click **Add User** for each signer.
+5. Select a signer, then drag a **Signature** field and any other fields from the **Fields** tab (plus icon) onto the page. Move and resize each field with the mouse.
+6. Click **Send Request**.
+
+To start from a saved template instead, choose **From Template** in step 2.
+
+</Accordion>
+
+<Accordion title="How do I set the signing order in the dashboard?">
+
+Signers sign in the order of the list, top first. The dashboard has no order numbers to type.
+
+- In a template, open the **Template Users** tab and drag the rows into the order you want. Signing requests created from the template keep that order.
+- In a signing request, each recipient you add goes to the end of the **Signers** list. To change the order, set it in the template the request comes from, or remove the recipients and add them again in the order you want.
+- CC recipients are not part of the order.
+- Signing requests built in the dashboard always go to one signer at a time. Parallel signing is available only through the API, with `settings.use_signing_order` set to `false`.
+
+If the editor shows "The signing order is invalid.", the recipients were changed somewhere else (another tab or another user) after you opened the editor. Reload the editor and make your change again.
+
+Through the API, `order` values only need to sort correctly. When the request has an organization seal, recipients and seals must form one sequence that starts at 1 with no gaps.
+
+**See:** [Signing patterns: Sequential signing](/guides/signing-patterns#pattern-sequential-signing-known-recipients), [Signing patterns: Parallel signing](/guides/signing-patterns#pattern-parallel-signing)
+
+</Accordion>
 
 <Accordion title="Why weren't any emails sent after I created a signing request via the API?">
 
@@ -321,6 +355,22 @@ Uploaded files are never embedded into the final signed PDF or certificate; they
 
 </Accordion>
 
+<Accordion title="Where do I find a signing request's audit trail and sent time in the dashboard?">
+
+1. Open **Workspaces**, open the workspace, and select the **Signing Requests** tab.
+2. In the request's **Actions** column, click the info icon (**View details**).
+3. The panel that opens has two tabs:
+   - **Details**: the **Sent** date and time, the other dates of the request (created, finished, expiration), and the signers.
+   - **Audit Trail**: every signer and admin event, with its time.
+
+For a finished request, the download menu in the same row also offers **Audit Trail Only**, which downloads the audit trail of the completion certificate as a PDF.
+
+Through the API, call `GET /signing-requests/{id}/audit`.
+
+**See:** [Audit Trail](/guides/audit-trail)
+
+</Accordion>
+
 </AccordionGroup>
 
 ## Templates / fields / anchor tags
@@ -435,6 +485,16 @@ The field renders read-only in the signing view and fills with the signer's brow
 
 </Accordion>
 
+<Accordion title="How do I change a Date field's format, for example to dd/MM/yyyy?">
+
+Select the Date field on the page in the template or signing request editor, and open the **Properties** tab (gear icon). Under **Date Format**, choose a format, for example `dd/MM/yyyy (31/12/2023)` for the UK style. To use another pattern, choose **Custom Format** and type it with `yyyy` (year), `MM` (month), `dd` (day), `HH` (hour), `mm` (minute), and `ss` (second). A **Signing Date** field is a Date field too and has the same setting.
+
+In the template editor, select a format explicitly, even if the list already shows one.
+
+The signer sees the chosen format, and the signed document and the completion certificate print it. Through the API, set `format_rules.dateFormat` on the field. The API and webhooks always return the value in ISO format, `yyyy-MM-dd`.
+
+</Accordion>
+
 <Accordion title="Are templates shared across workspaces, and how do I copy one?">
 
 No, templates aren't shared across workspaces, not even within the same company.
@@ -442,6 +502,19 @@ No, templates aren't shared across workspaces, not even within the same company.
 - `POST /templates/{id}/copy`: deep-copies the template's fields, recipients, CC list, reminders, custom field definitions, and document into another workspace, using a company-level (protected) API key.
 - `workspace_id`: the target workspace you pass in the request body.
 - `POST /templates/{id}/duplicate`: creates a new signing request from the template instead, not a copy of the template.
+
+</Accordion>
+
+<Accordion title="How do I replace a document and keep the fields?">
+
+In the dashboard:
+
+- In a template, click **Replace Document** in the header above the document, or open the **Documents** tab and click **Replace** on the document's row.
+- In a signing request that hasn't been sent, open the **Documents** tab and click **Replace** on the document's row.
+
+Choose the new file. Every field stays where it was, as long as the new file has the same number of pages and the same page sizes (within 1 pt); a file that differs is refused. Once a signing request is sent, finished, cancelled, or declined, its documents can't be changed.
+
+Through the API, upload the new file with `POST /documents`, then send its `document_id` to `PATCH /templates/{id}/documents/{document_id}`, or to `PATCH /signing-requests/{id}/documents/{document_id}` for a draft signing request. `POST /templates/{id}/replace-document` also replaces the PDF of a single-document template. No endpoint duplicates an existing signing request: `POST /templates/{id}/duplicate` creates a new signing request from a template.
 
 </Accordion>
 
@@ -549,9 +622,9 @@ Nothing breaks. Each recipient's signing link is identified by their own recipie
 
 <Accordion title="How do I enable QR-code signing on a phone?">
 
-Use **QR Code on Signing Page** in Workspace Settings to control QR-code signing on a phone.
+Set the company default with the **QR Code on Signing Page** switch in **Settings > Company Settings**. A workspace (in its **Settings** tab), a template, or a signing request (in the **Settings** tab of its editor) can override it with its own **QR Code on Signing Page** setting. To remove the QR code everywhere, turn it off in **Settings > Company Settings** and make sure no workspace, template, or signing request overrides it to show the QR code.
 
-QR codes are on by default; turning the setting off removes them. The QR code appears on the signing page; add the `{{signing_qr_code}}` placeholder to invitation templates to include it in emails.
+New companies start with the switch on. The QR code appears on the signing page when a signer opens it on a computer; add the `{{signing_qr_code}}` placeholder to invitation templates to include it in emails.
 
 **See:** [Workspace settings: QR code in emails](/guides/workspace-settings#qr-code-in-emails-signing_qr_code)
 
@@ -652,6 +725,16 @@ No, use webhooks instead of polling for status changes.
 
 </Accordion>
 
+<Accordion title="Can I get a webhook when an email is delivered or opened?">
+
+No. Firma.dev sends no webhook when an email is sent, delivered, opened, or clicked, or when a recipient marks it as spam. The one email delivery event is `signing_request.recipient.email_bounced`, sent when an email to a recipient bounces. Its `bounce.type` is `hard` or `soft`.
+
+The `sent`, `delivered`, `opened`, and `clicked` events described in [Email deliverability](/guides/email-deliverability#how-firma-sends-emails) are events Resend sends to Firma.dev only.
+
+**See:** [Webhooks: Recipient events](/guides/webhooks#recipient-events)
+
+</Accordion>
+
 </AccordionGroup>
 
 ## Email delivery & templates
@@ -710,6 +793,23 @@ CC recipients always receive the completion email, even when `send_finish_email`
 
 </Accordion>
 
+<Accordion title="How do I turn off the emails Firma.dev sends from the dashboard?">
+
+Open the template or the signing request, go to its **Settings** tab, and use the switches under **Email Settings**:
+
+- **Send Signing Email**: the invitation to each signer.
+- **Send Finish Email**: the completion email to signers. **Attach PDF on Envelope Finish** attaches the signed PDF to it.
+- **Send Expiration Email**: the email sent when the request expires.
+- **Send Cancellation Email**: the email sent when the request is cancelled or declined.
+
+A signing request created from a template copies the template's switches. Once a request is sent, its switches can't be changed. CC recipients always receive the completion email, even with **Send Finish Email** off. Reminders are set separately, on the **Reminders** tab.
+
+Through the API, the same switches are `send_signing_email`, `send_finish_email`, `send_expiration_email`, and `send_cancellation_email` in `settings`.
+
+**See:** [Disabling Firma.dev emails](/guides/white-labeling#disabling-firma-emails)
+
+</Accordion>
+
 <Accordion title="What placeholders do email templates support, and can I customize them per language?">
 
 Custom templates use `{{placeholder}}` syntax.
@@ -751,6 +851,14 @@ Via the API, language resolves per request, then workspace, then company. A comp
 
 </Accordion>
 
+<Accordion title="Why do emails still show my old logo?">
+
+Emails use the workspace logo when the workspace has its own logo (**Workspaces** > your workspace > **Settings** > **Appearance**), and the company logo (**Settings** > **Appearance**) otherwise. If you changed the company logo but the workspace has its own logo, the workspace's emails keep showing the workspace logo: replace or remove it in the workspace's **Appearance** settings.
+
+A new logo is used from the next email on. A mail client can show a cached copy of the old image for about an hour.
+
+</Accordion>
+
 </AccordionGroup>
 
 ## Custom sending domains
@@ -770,6 +878,23 @@ Setting up a custom sending domain requires a few DNS records added in two stage
 A 'Domain Conflict' status (or a stuck 'Configuring') means the domain is already registered under a different Resend account, often your own; the fix is a dedicated subdomain like `sign.yourcompany.com`, which verifies independently. Removing the domain from Firma.dev releases Firma.dev's own registration for reuse elsewhere, but has no effect on a registration in someone else's Resend account.
 
 **See:** [Already using Resend for your own email?](/guides/custom-domains#already-using-resend-for-your-own-email)
+
+</Accordion>
+
+<Accordion title="Why is my custom domain stuck at Pending Ownership?">
+
+**Pending Ownership** means the domain's ownership check hasn't passed yet. To check it right away, add the record and click the button as described below.
+
+1. Open **Workspaces** > your workspace > **Settings** > **Domains**, or **Settings** > **Domains** for the company default domain.
+2. On the domain's row, click **Verify Ownership**. The dialog shows a TXT record: the name is `_firma-verification.<domain>` and the value is your verification token.
+3. Add that TXT record at your DNS provider. If your provider adds your domain to record names automatically, enter only `_firma-verification` as the name.
+4. Click **I've Added the Record - Verify Now**.
+
+DNS changes can take up to 48 hours to propagate. If the check fails, wait and click the button again. Only an Owner or Admin can run the check.
+
+Once ownership is verified, the domain shows **Configuring...** for a few minutes, then the DNS records step appears: open **Domain Records**, add every record listed there, and click **Verify Configuration**.
+
+**See:** [Custom Domains: Verification states](/guides/custom-domains#verification-states)
 
 </Accordion>
 
@@ -829,7 +954,9 @@ Firma.dev's digital seal is issued by Firma.dev's own certificate authority, not
 
 <Accordion title="Where is my data stored, and is Firma.dev SOC 2 / ISO certified?">
 
-Your data stays entirely within the EU, and Firma.dev is not SOC 2 or ISO 27001 certified, though its practices align with both frameworks.
+Customer document and signer data is stored and processed within the EU, in Paris (`eu-west-3`) and Stockholm (`eu-north-1`). Limited personal data, such as signer names and email addresses, may be processed by sub-processors outside the EU: email delivery runs through Resend in the United States, under EU Standard Contractual Clauses. If you need all personal data to stay in the EU, turn off the emails Firma.dev sends and deliver the signing links through your own email system. The [Data Processing Agreement](https://firma.dev/legal/data-processing-agreement) lists every sub-processor and its location.
+
+Firma.dev is not SOC 2 or ISO 27001 certified, though its practices align with both frameworks.
 
 **See:** [Security & Compliance](/guides/security#data-residency)
 
@@ -848,6 +975,17 @@ DELETE /signing-requests/{id}
 ```
 
 Once a request has been sent it can no longer be deleted, only cancelled. A completed, signed document stays as the legal record and cannot be deleted or cancelled from the dashboard. The data a signer captured is never modified after signing, and there is no self-serve endpoint for removing a single signer's data from it. If you need a completed signing request removed to satisfy a data-protection request, contact support through **Help** in the dashboard sidebar.
+
+</Accordion>
+
+<Accordion title="How long does Firma.dev keep signed documents?">
+
+Signed documents and their audit trails are kept indefinitely, to meet legal and contractual obligations (see the [Privacy Policy](https://firma.dev/legal/privacy-policy), Section 4). A completed signing request can't be deleted from the dashboard; see [How do I delete signing requests or documents?](#how-do-i-delete-signing-requests-or-documents-for-example-for-a-gdpr-request).
+
+- Erasure requests are answered within 30 days. Executed documents, audit trails, and certificates are not erased (Privacy Policy, Section 5).
+- When your use of Firma.dev ends, your data is deleted or returned, at your choice, subject to legal retention obligations (see the [Data Processing Agreement](https://firma.dev/legal/data-processing-agreement), Sections 4.7 and 11.2).
+
+To make a data-protection request, use **Help > Contact support** in the dashboard, or email privacy@firma.dev.
 
 </Accordion>
 
@@ -894,6 +1032,20 @@ Firma.dev is suitable for most French use cases under eIDAS and GDPR, but not fo
 Yes, giving each end customer their own workspace is Firma.dev's recommended default for multi-tenant platforms; data in one workspace is never visible from another. There's no limit on how many workspaces you can create under one company, and no extra cost per workspace.
 
 **See:** [Multi-Tenant Architecture](/guides/multi-tenant#architecture-overview-company-→-workspaces), [Workspaces](/guides/creating-workspaces)
+
+</Accordion>
+
+<Accordion title="Can I build Firma.dev into my own multi-tenant product?">
+
+Yes, with a standard account. You are Firma.dev's only customer: you buy credits centrally for your company, and your customers need no Firma.dev account or contract.
+
+- Create one workspace per tenant with `POST /workspaces`. Each workspace has its own live and test API keys, its own branding, and its own settings.
+- Embed the editors with short-lived JWTs, so your tenants work inside your product without an API key in the browser.
+- Pricing is pay-as-you-go, with no subscriptions, minimums, or seat fees. There are no volume-based discount tiers; every credit bundle is priced at your account's standard per-credit rate regardless of how much you buy at once.
+
+For a technical or commercial conversation, use **Help > Contact support** in the dashboard.
+
+**See:** [Multi-Tenant Architecture](/guides/multi-tenant), [Workspaces](/guides/creating-workspaces)
 
 </Accordion>
 

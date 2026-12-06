@@ -8,11 +8,11 @@ icon: "shield-halved"
   Esta página cubre la postura de seguridad técnica y organizativa de Firma. Para conocer la validez legal de las firmas electrónicas de Firma bajo eIDAS, ESIGN y UETA, consulta [Validez Legal y Cumplimiento de eIDAS](/guides/legal-validity).
 </Note>
 
-**Respuesta rápida:** La infraestructura de Firma se ejecuta íntegramente en la UE, con cifrado en tránsito y en reposo, control de acceso a nivel de fila en cada tabla de la base de datos, y un proceso de firma respaldado por un registro de auditoría completo. Las prácticas de seguridad de Firma están alineadas con los marcos SOC 2 e ISO 27001, y no gestiona un programa formal de recompensas por vulnerabilidades (bug bounty). Los reportes de seguridad son bienvenidos y se atienden. Más detalles a continuación.
+**Respuesta rápida:** Los datos de documentos y de firmantes de los clientes se almacenan y procesan dentro de la Unión Europea. Algunos datos personales limitados, como los nombres y las direcciones de correo de los firmantes, pueden ser procesados por subencargados del tratamiento fuera de la UE: la entrega de correo se realiza en Estados Unidos, con Cláusulas Contractuales Tipo de la UE. Firma.dev usa cifrado en tránsito y en reposo, control de acceso a nivel de fila en cada tabla de la base de datos, y un proceso de firma respaldado por un registro de auditoría completo. Las prácticas de seguridad de Firma están alineadas con los marcos SOC 2 e ISO 27001, y no gestiona un programa formal de recompensas por vulnerabilidades (bug bounty). Los reportes de seguridad son bienvenidos y se atienden. Más detalles a continuación.
 
 ## Descripción general de la infraestructura
 
-La plataforma de Firma está construida sobre un pequeño conjunto de proveedores gestionados, cada uno operando en la UE:
+La plataforma de Firma.dev está construida sobre un pequeño conjunto de proveedores gestionados. [Residencia de datos](#residencia-de-datos) indica la región de cada uno:
 
 | Componente | Proveedor | Propósito |
 |---|---|---|
@@ -25,14 +25,17 @@ No existe una flota de servidores autogestionada - cada componente anterior es u
 
 ## Residencia de datos
 
-Toda la infraestructura de Firma se ejecuta en regiones de centros de datos de la UE, sin respaldo ni replicación fuera de la UE:
+Los datos de documentos y de firmantes de los clientes se almacenan y procesan dentro de la Unión Europea, en estas regiones:
 
 - **Supabase (base de datos, almacenamiento, edge functions):** `eu-west-3` - París, Francia
 - **AWS Lambda (API de firma, generación de certificados):** `eu-west-3` - París, Francia
 - **DSS (sellado de firma digital):** `eu-north-1` - Estocolmo, Suecia
-- **Resend / Amazon SES (entrega de correo electrónico):** Región UE - los correos dirigidos a firmantes (invitaciones, recordatorios) transitan por la infraestructura de Resend
 
-Los documentos de las solicitudes de firma, los datos de los firmantes y los datos de la cuenta se almacenan y procesan exclusivamente dentro de estas regiones. Si tu organización tiene un requisito de residencia de datos que especifica la UE, el despliegue predeterminado de Firma ya lo cumple - no existe un nivel "región UE" separado al que suscribirse.
+La entrega de correo se procesa fuera de la UE. **Resend (sobre Amazon SES)** envía los correos de solicitud de firma, de recordatorio y de notificación desde Estados Unidos, con transferencias amparadas por las Cláusulas Contractuales Tipo de la UE (CCT). Para ello, Resend procesa los nombres y las direcciones de correo de los firmantes, además del contenido de los correos cuando has personalizado las plantillas.
+
+Algunos datos personales limitados, como los nombres y las direcciones de correo de los firmantes, pueden ser procesados por subencargados del tratamiento fuera de la UE. El [Acuerdo de Procesamiento de Datos](https://firma.dev/legal/data-processing-agreement) enumera cada subencargado con su ubicación y las garantías de transferencia. No existe un nivel "región UE" separado al que suscribirse.
+
+Si necesitas que todos los datos personales permanezcan en la UE, desactiva los correos que envía Firma.dev y entrega los enlaces de firma a través de tu propio sistema de correo. En cada solicitud de firma o plantilla, desactiva **Enviar Correo de Firma**, **Enviar Correo de Finalización**, **Enviar Correo de Expiración** y **Enviar Correo de Cancelación** en la pestaña **Configuración**, o define `settings.send_signing_email`, `settings.send_finish_email`, `settings.send_expiration_email` y `settings.send_cancellation_email` en `false` mediante la API. No agregues recordatorios, no exijas el código de un solo uso por correo, deja desactivada la **Notificación por correo electrónico** de cambio de identidad (`settings.notify_identity_change_email`) y no reenvíes invitaciones desde el panel ni con `POST /signing-requests/{id}/resend`, porque Firma.dev envía todo esto por correo. Los destinatarios en copia (CC) siempre reciben el correo de finalización, así que no los incluyas en la solicitud. Para obtener cada enlace de firma, consulta [El indicador send_signing_email](/es/guides/sending-signing-request#el-indicador-send_signing_email).
 
 ## Cifrado
 

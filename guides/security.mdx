@@ -8,11 +8,11 @@ icon: "shield-halved"
   This page covers Firma's technical and organizational security posture. For the legal standing of Firma's electronic signatures under eIDAS, ESIGN, and UETA, see [Legal Validity & eIDAS Compliance](/guides/legal-validity).
 </Note>
 
-**Quick answer:** Firma's infrastructure runs entirely in the EU, with encryption in transit and at rest, row-level access control on every database table, and a signing process backed by a full audit trail. Firma's security practices align with SOC 2 and ISO 27001 frameworks. Firma does not run a formal bug bounty program. Security reports are welcomed and acted on. Details below.
+**Quick answer:** Customer document and signer data is stored and processed within the European Union. Limited personal data, such as signer names and email addresses, may be processed by sub-processors outside the EU: email delivery runs in the United States under EU Standard Contractual Clauses. Firma.dev uses encryption in transit and at rest, row-level access control on every database table, and a signing process backed by a full audit trail. Firma's security practices align with SOC 2 and ISO 27001 frameworks. Firma does not run a formal bug bounty program. Security reports are welcomed and acted on. Details below.
 
 ## Infrastructure overview
 
-Firma's platform is built on a small set of managed providers, each running in the EU:
+Firma.dev's platform is built on a small set of managed providers. [Data residency](#data-residency) lists the region of each one:
 
 | Component | Provider | Purpose |
 |---|---|---|
@@ -25,14 +25,17 @@ There's no self-managed server fleet - every component above is a managed cloud 
 
 ## Data residency
 
-All Firma infrastructure runs in EU data center regions, with no fallback or replication outside the EU:
+Customer document and signer data is stored and processed within the European Union, in these regions:
 
 - **Supabase (database, storage, edge functions):** `eu-west-3` - Paris, France
 - **AWS Lambda (signing API, certificate generation):** `eu-west-3` - Paris, France
 - **DSS (digital signature sealing):** `eu-north-1` - Stockholm, Sweden
-- **Resend / Amazon SES (email delivery):** EU region - signer-facing emails (invitations, reminders) transit through Resend's infrastructure
 
-Signing request documents, signer data, and account data are stored and processed exclusively within these regions. If your organization has a data residency requirement that specifies the EU, Firma's default deployment already satisfies it - there's no separate "EU region" tier to opt into.
+Email delivery is processed outside the EU. **Resend (on Amazon SES)** sends the signing request, reminder, and notification emails from the United States, with transfers under EU Standard Contractual Clauses (SCCs). For that, Resend processes signer names and email addresses, plus the email content where you have customized templates.
+
+Limited personal data, such as signer names and email addresses, may be processed by sub-processors outside the EU. The [Data Processing Agreement](https://firma.dev/legal/data-processing-agreement) lists every sub-processor with its location and the transfer safeguards. There is no separate "EU region" tier to opt into.
+
+If you need all personal data to stay in the EU, turn off the emails Firma.dev sends and deliver the signing links through your own email system. On each signing request or template, turn off **Send Signing Email**, **Send Finish Email**, **Send Expiration Email**, and **Send Cancellation Email** in the **Settings** tab, or set `settings.send_signing_email`, `settings.send_finish_email`, `settings.send_expiration_email`, and `settings.send_cancellation_email` to `false` through the API. Don't add reminders, don't require the email one-time code, leave the identity-change **Email notification** (`settings.notify_identity_change_email`) off, and don't resend invitations from the dashboard or with `POST /signing-requests/{id}/resend`, because Firma.dev sends all of these by email. CC recipients always receive the completion email, so leave them off the request. To get each signing link, see [The send_signing_email flag](/guides/sending-signing-request#the-send_signing_email-flag).
 
 ## Encryption
 

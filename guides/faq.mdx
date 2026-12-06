@@ -20,7 +20,9 @@ Yes. Your account's main key is on the dashboard's **Dashboard** page; each work
 
 No, Firma.dev doesn't offer a separate trial period or sandbox account, and test mode doesn't cost anything to use. Test-key requests are still subject to the normal API rate limits, same as live requests, and the embeddable editors and hosted signing page behave identically in test mode and live mode.
 
-Test requests email the real recipient addresses you give them. Each subject starts with `[TEST]`, the documents are watermarked, and no credit is used. To avoid emailing real people, use your own email addresses as recipients, or turn off **Send Signing Email** (`settings.send_signing_email: false`) and open the signing link yourself.
+Through the API, a signing request you create with a test API key is a test request. In the dashboard, open the signing request editor before you send, select the settings tab (document icon), and turn on **Test Mode** under **Signing Request Settings**. Its description reads "Send without consuming credits. Documents will show a TESTING watermark and are not legally binding." The **Signing Requests** list marks a test request with a **TEST** badge.
+
+Test requests email the real recipient addresses you give them, whether they come from a test API key or from the dashboard's **Test Mode** switch. Each subject starts with `[TEST]`, the documents are watermarked, and no credit is used. To avoid emailing real people, use your own email addresses as recipients, or turn off **Send Signing Email** (`settings.send_signing_email: false`) and open the signing link yourself.
 
 **See:** [API Authentication & JWT Tokens](/guides/authentication#test-mode-live-vs-test-keys), [Complete Setup Guide](/guides/complete-setup-guide#start-in-test-mode)
 
@@ -65,6 +67,15 @@ By design, adding a team member creates their account immediately instead of sen
 <Accordion title="How do I change my account email, or merge/delete an account?">
 
 Change your **login email** from the **My Profile** dialog (open it from your avatar or "My Profile" in the sidebar); this triggers a standard email-change confirmation flow to the new address. The Account page's Company Information tab also has an "Email" field, but that's a separate company-level billing/notification contact address: changing it does not affect how you log in. Signing up with a different email always creates a separate account; Firma.dev has no self-serve way to merge accounts. To merge accounts or delete your account entirely, contact support.
+
+</Accordion>
+
+<Accordion title="Can I change my account to a company account?">
+
+Every Firma.dev account is a company account, so there is nothing to change. Firma.dev has one account type: sign-up asks for a **Business Name** and creates your company with that name.
+
+- To change the company name, go to **Account > Company Information**, select **Edit Company Details**, change **Company Name**, and select **Save**.
+- To merge two accounts into one, contact support. Firma.dev has no self-serve way to merge accounts.
 
 </Accordion>
 
@@ -120,13 +131,26 @@ Firma.dev is pay-as-you-go, with no subscriptions, minimums, or seat fees. Credi
 
 </Accordion>
 
-<Accordion title="Where do I enter an AppSumo, promo, or referral code?">
+<Accordion title="Where do I enter an AppSumo, promo, or referral code, and why is it refused?">
 
 - When you create your account, select **Have a promo or referral code?**, then enter the AppSumo or other promo code in **Promo Code** before you sign up.
 - To apply a code later, go to **Account > Credits & Billing**, choose a credit bundle, select **Have a promo or referral code?**, enter it in **Promo / Referral Code**, select **Apply**, and complete the purchase.
 - If you already created your account without the AppSumo code, go to **Account > Credits & Billing**, select **Have a promo or referral code?**, enter the code, select **Apply**, then select **Redeem**. The credits are added right away, without a purchase.
 
 The bonus depends on the promo code. Some codes add configured bonus credits at registration. A code can also add a flat or percentage bonus with a credit purchase. For referral code benefits, see [the pricing and referral code answer](#how-much-does-firma-dev-cost-and-are-there-subscriptions-or-minimums).
+
+If a code is refused, check the message under the code field. Firma.dev ignores spaces around the code and reads it in capital letters. When you select **Apply** in **Account > Credits & Billing**, a refused code shows one of these messages:
+
+- **Code not found**: no available promo or referral code has this text.
+- **This code is no longer active** or **This code has expired**.
+- **This code has reached its usage limit**: all uses of the code are taken.
+- **You have already used this code**: your company already used this promo code, already used a referral code, or is already linked to a referral partner.
+- **You cannot use your own referral code**.
+- **Referral codes can only be used on your first purchase**: your company has bought credits before.
+
+After you select **Redeem**, **This code has already been used.** means your company already redeemed the code or the code has no uses left. **This code cannot be redeemed here. A code with a purchase bonus is entered before buying credits.** means the code is inactive or expired, or adds its bonus to a credit purchase instead of on its own.
+
+A code you enter at sign-up that is refused doesn't stop the account from being created, but no bonus is added and no message is shown. Enter the code again in **Account > Credits & Billing** to see the reason. For any other message, or if you think the code should work, open **Help** in the sidebar and click **Contact support** under the answer.
 
 </Accordion>
 
@@ -371,6 +395,19 @@ Through the API, call `GET /signing-requests/{id}/audit`.
 
 </Accordion>
 
+<Accordion title="Where do I find a signing request's ID?">
+
+Through the API, the ID is the `id` field in the response to `POST /signing-requests` and in each item that `GET /signing-requests` returns. To find the ID of an existing request, call `GET /signing-requests` with the `name` or `signer_email` filter.
+
+The dashboard's **Signing Requests** list and its **View details** panel don't show the ID, and there is no action that copies it. You can read it in two places:
+
+- For a request that hasn't been sent yet, click the wrench icon in the request's **Actions** column to open the editor. The editor's address is `/workspace/<workspace ID>/signing-request/<signing request ID>/edit`.
+- For a finished request, every page of the signed PDF and the completion certificate shows `Signing Request ID: <ID>` near the top.
+
+For a request that is in progress, use the API.
+
+</Accordion>
+
 </AccordionGroup>
 
 ## Templates / fields / anchor tags
@@ -549,6 +586,22 @@ Relabel button text per language with `signing_button_label_overrides`, using tr
 
 </Accordion>
 
+<Accordion title="Can I remove the country flags or the language selector from the signing page?">
+
+No. The signing page always shows its language selector, and every language in the selector shows a flag next to its two-letter code. No company, workspace, template, signing request, embed, or API setting hides the selector or its flags.
+
+The selector only changes the language of the signing page. The page opens in this language:
+
+1. The `lang` query parameter of the signing link, for example `https://app.firma.dev/signing/{signing_request_user_id}?lang=es`.
+2. Otherwise, the language the signer last chose in the same browser.
+3. Otherwise, the browser's language, or English when Firma.dev doesn't support the browser's language.
+
+The workspace and signing request language settings set the language of the emails, not of the signing page. To ask for an option to hide the selector or its flags, open **Help** in the dashboard sidebar and click **Contact support** under the answer.
+
+**See:** [Localization: URL-based language override](/guides/localization#url-based-language-override-for-embedded-signing)
+
+</Accordion>
+
 <Accordion title="Can I disable or customize the terms acceptance step?">
 
 Yes, you can both disable it and customize its text. The terms-acceptance gate can be turned on or off per workspace, or at the company level as the default. It's on by default. The consent banner text and its linked terms page are fully customizable per language from **Workspace/Company Settings > Terms**, for each of the 15 supported languages. Anything you don't set falls back first to your company's custom text, then to Firma.dev's own built-in terms banner, which is already localized into all 15 languages.
@@ -622,9 +675,23 @@ Nothing breaks. Each recipient's signing link is identified by their own recipie
 
 <Accordion title="How do I enable QR-code signing on a phone?">
 
-Set the company default with the **QR Code on Signing Page** switch in **Settings > Company Settings**. A workspace (in its **Settings** tab), a template, or a signing request (in the **Settings** tab of its editor) can override it with its own **QR Code on Signing Page** setting. To remove the QR code everywhere, turn it off in **Settings > Company Settings** and make sure no workspace, template, or signing request overrides it to show the QR code.
+The company setting is the default. A workspace, a template, or a signing request can override it with its own setting, which offers three options:
 
-New companies start with the switch on. The QR code appears on the signing page when a signer opens it on a computer; add the `{{signing_qr_code}}` placeholder to invitation templates to include it in emails.
+- **Use company default** (workspace) or **Use workspace default** (template and signing request): follow the level above.
+- **Show**: show the QR code.
+- **Hide**: don't show the QR code.
+
+Through the API, set the company default with `show_qr_code` (`true` or `false`) in `PUT /company/settings`. Override it with `show_qr_code` set to `true`, `false`, or `null` (follow the level above) in `PUT /workspace/{workspace_id}/settings` for a workspace, and in `settings` of a template or signing request. A signing request created from a template copies the template's value.
+
+In the dashboard:
+
+- Set the company default with the **QR Code on Signing Page** switch in **Settings > Company Settings**. New companies start with the switch on.
+- For a workspace, open it, select its **Settings** tab, and choose an option for **QR Code on Signing Page**.
+- For a template or a signing request, open its editor, select the settings tab (document icon), and choose an option for **QR Code on Signing Page**.
+
+To remove the QR code everywhere, turn the company switch off and leave every workspace, template, and signing request on its default option, or set each one to **Hide**.
+
+The QR code appears on the signing page when a signer opens it on a computer; add the `{{signing_qr_code}}` placeholder to invitation templates to include it in emails.
 
 **See:** [Workspace settings: QR code in emails](/guides/workspace-settings#qr-code-in-emails-signing_qr_code)
 
@@ -761,6 +828,16 @@ If the address is suppressed, follow the removal steps in [Email deliverability]
 
 </Accordion>
 
+<Accordion title="Can a recipient's email address contain hyphens, digits, or a plus sign?">
+
+Yes. A recipient's email address can contain hyphens, digits, plus signs, dots, and underscores, for example `jane.doe+contracts@my-company2.com`. The API and the dashboard run the same format check: the address needs exactly one `@`, no spaces, and a dot after the `@` with at least one character on each side of the dot. Firma.dev removes spaces before and after the address when it sends.
+
+- Sending fails for an address longer than 255 characters.
+- Through the API, `POST /signing-requests` accepts an address that fails the format check and returns an `Invalid email format` entry in `warnings`. Sending that request then fails with HTTP 400, and `validation_errors` lists `email (invalid format)` for that signer.
+- In the dashboard, the recipient form refuses an address that fails the format check.
+
+</Accordion>
+
 <Accordion title="Can I customize the sender name and email address on signing invitations?">
 
 The sender name comes from the workspace name, falling back to the company name. The address uses your verified sending domain; set its local part with `email_local_part` at the company or workspace level.
@@ -820,7 +897,7 @@ Legacy `[bracket]` syntax also works and is case-insensitive; an unresolved plac
 - `{{team_email}}`: an alias of `{{workspace_email}}`.
 - `{{download_link}}`: resolves only in completion emails.
 
-No, templates don't vary by language: one template applies to every recipient, so per-language branded templates need a separate workspace each. There's no live preview or custom per-request variables.
+No, custom templates don't vary by language: one custom template of each email type applies to every recipient, so per-language custom templates need a separate workspace each. An email without a custom template uses Firma.dev's default text in the signing request's language, otherwise the workspace language, otherwise the company language, otherwise English (see [Email language settings](/guides/localization#email-language-settings)). There's no live preview or custom per-request variables.
 
 **See:** [Custom email templates](/guides/white-labeling#custom-email-templates)
 

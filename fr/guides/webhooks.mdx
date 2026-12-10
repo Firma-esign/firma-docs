@@ -66,6 +66,29 @@ Firma envoie les types d'événements suivants :
 - `domain.verified` - Domaine vérifié avec succès
 - `domain.verification.failed` - Échec de la vérification du domaine
 
+### Événements notariaux
+
+| Événement | Portée et moment | Clés de `data` |
+| --- | --- | --- |
+| `notary.activated` | Webhooks à l'échelle de l'entreprise uniquement, jamais un webhook d'espace de travail ; envoyé après l'activation et la facturation atomiques | `company_id`, `roster_id`, `status`, `fee_status`, `expires_on` |
+| `notary.certificate.expiring` | Webhooks à l'échelle de l'entreprise uniquement, jamais un webhook d'espace de travail ; envoyé 30 et 7 jours avant l'expiration du certificat | `company_id`, `roster_id`, `days_remaining` |
+| `notary.certificate.expired` | Webhooks à l'échelle de l'entreprise uniquement, jamais un webhook d'espace de travail ; envoyé lors du premier rapprochement après expiration | `company_id`, `roster_id` |
+| `signing_request.notary.signed` | Webhooks à l'échelle de l'entreprise et webhooks de l'espace de travail de la demande, jamais ceux d'un autre espace de travail ; envoyé une fois après la liaison des documents finaux scellés | `request_id`, `workspace_id`, `recipient_id`, `safe_fingerprint`, `final_sealed_sha256` |
+| `signing_request.notary.failed` | Webhooks à l'échelle de l'entreprise et webhooks de l'espace de travail de la demande, jamais ceux d'un autre espace de travail ; envoyé lorsque la tentative du notaire atteint son échec définitif | `request_id`, `workspace_id`, `recipient_id`, `failed_at` |
+| `signing_request.notary.paused` | Webhooks à l'échelle de l'entreprise et webhooks de l'espace de travail de la demande, jamais ceux d'un autre espace de travail ; envoyé pour une pause enregistrée qui peut prendre fin ensuite | `request_id`, `workspace_id`, `recipient_id`, `paused_at`, `reason` |
+
+Traitez `signing_request.notary.failed` comme définitif. Annulez la demande et envoyez-en une nouvelle ; chaque signataire signe de nouveau. Une pause `signing_request.notary.paused` peut prendre fin, après quoi la demande continue là où elle s'était arrêtée.
+
+Dans `signing_request.notary.signed`, `final_sealed_sha256` est le hash téléchargeable final et `safe_fingerprint` est l'empreinte sûre du certificat.
+
+Gérez `signing_request.notary.paused.data.reason` comme suit :
+
+- `notary_suspended` : réactivez le notaire dans la liste de l'entreprise ou remplacez-le sur la demande.
+- `notary_not_ready` : attendez que le notaire rétablisse sa commission, son certificat ou sa confirmation d'identité, ou remplacez-le.
+- `notary_account_replaced` : `This notary's account was replaced. Use 'Replace notary' to hand the request to their new account.` Appelez replace-notary avec le même notaire pour sélectionner le nouveau compte. Les signataires existants ne signent pas de nouveau.
+
+Il n'existe aucun webhook d'expiration de commission. Firma.dev envoie les rappels de commission au notaire par e-mail. Aucun payload d'événement notarial ne contient le numéro de série d'un certificat.
+
 ## Deux niveaux d'activation
 
 La livraison des webhooks nécessite que **les deux interrupteurs soient activés** : un interrupteur par webhook et un interrupteur maître au niveau du compte. Les deux sont indépendants, si bien qu'un webhook peut être créé et activé correctement sans jamais déclencher le moindre événement.
@@ -82,6 +105,8 @@ Au moins une portée (entreprise ou espace de travail) doit avoir son interrupte
 </Warning>
 
 Lorsque l'interrupteur maître est désactivé, Firma ignore l'événement avant même d'enregistrer une tentative de livraison. `consecutive_failures` reste à `0` et le webhook n'affiche aucun historique d'échec, alors même que rien n'est livré - il n'y a aucune erreur pour vous alerter.
+
+Les trois événements `notary.*` atteignent uniquement les webhooks à l'échelle de l'entreprise. Les trois événements `signing_request.notary.*` atteignent les webhooks à l'échelle de l'entreprise et ceux de l'espace de travail de la demande, jamais les webhooks d'un autre espace de travail.
 
 ### Autorisations
 

@@ -14,6 +14,7 @@ This document provides a detailed changelog of all Firma API versions, documenti
 
 | Version | Date | Release Type | Key Changes |
 |---------|------|--------------|-------------|
+| [v1.46.0](/guides/api-changelog#v1-46-0) | TBA | Minor Release | Notary signing in current API v1: notary recipients and status, post-send replacement, notarized artifact downloads, six webhook events, feature controls, and recovery guidance |
 | [v1.45.0](#v1-45-0) | 2026-11-24 | Minor Release | Signature verification frames per signing request: `show_signature_frame` set on create, create-and-send, `PATCH` and `PUT` while the request is a draft and returned by `GET`; `null` uses the workspace value, then the company value; the template response settings schema is named `TemplateResponseSettings` |
 | [v1.43.0](#v1-43-0) | 2026-11-15 | Minor Release | List paging and totals: exact pages and totals on `GET /signing-requests` for status lists with exactly one of `in_progress` or `expired`, `400 VALIDATION_ERROR` when more than 50,000 signing requests would have to be checked; bounce webhook `message` and `sub_type` cleaned; real `workspace.name` in five webhook events; recipient name rules in the editors and `/users` readiness rules; a `PUT` that adds a signer or approver requires `first_name` and an e-mail address |
 | [v1.42.0](#v1-42-0) | 2026-11-12 | Minor Release | Lifecycle refusals: `409 DECLINED` on cancel, `409 DECLINED` and `409 EXPIRED` on resend, `code` on `send` refusals; `GET /signing-requests?status=declined` returns the declined requests; eight webhook event names that Firma.dev never sends are retired, with a `warnings` array on `POST /webhooks` and `PUT /webhooks/{id}`; new event `signing_request.recipient.email_bounced`; `all_complete` is `true` only when every signer and approver has finished; fuller `signing_request.viewed` and `signing_request.completed` payloads |
@@ -73,6 +74,65 @@ This document provides a detailed changelog of all Firma API versions, documenti
 | [v01.01.00](#v01-01-00) | — | Minor Release | Template CRUD, API Key Management, Comprehensive Updates |
 | [v01.00.02](#v01-00-02) | — | Patch Release | Custom Fields API |
 | [v01.00.01](#v01-00-01) | — | Initial Release | Core API Features |
+
+---
+
+## v1.46.0
+
+**Release Date:** To be announced
+
+**Release Type:** Minor Release
+
+### Notary recipients and status
+
+This release is additive within current API version 1. Use the lowercase designation `notary` with `notary_id`; a case variant returns `400`. Ordinary recipient shapes remain unchanged. Only a notary row carries `signing_url`, and that URL always uses the dedicated origin `https://notary.firma.dev/notary/sign/...`.
+
+Use `notary_status` as the authoritative notarization status. The signing request's `status` remains independently derived as before. `notary_status_reason` is `null` unless `notary_status` is `paused`, and the API never returns the notary's own account reasons to the sender.
+
+The possible pause reasons are:
+
+- `notary_suspended`: The company suspended the notary. Reactivate the notary or replace the notary on the request.
+- `notary_not_ready`: The notary's commission, certificate, or identity confirmation needs attention. Wait for the notary to restore readiness or replace the notary.
+- `notary_account_replaced`: `This notary's account was replaced. Use 'Replace notary' to hand the request to their new account.` Only in this case may replacement name the same notary, which selects the notary's new account. Existing signers do not sign again.
+
+### Invitation, replacement, and send recovery
+
+Send the idempotency key for `POST /notaries` in the `Idempotency-Key` header. A workspace-key `POST /notaries` always returns `202 {"accepted": true}` with no `id`. The notary appears in the list only when usable. The call did not fail.
+
+Call `POST /signing-requests/{id}/replace-notary` only after the request is sent. Send the exact body `{notary_id, idempotency_key}`; the idempotency key is the `idempotency_key` body field. Firma.dev replays the same key and body for 24 hours. The same key with a different body returns `409 IDEMPOTENCY_KEY_REUSED`.
+
+Replacement returns `409 NOTARY_AUTHORIZATION_EXISTS` after the notary attempt is authorized, after signing starts, after it is signed, or after it fails. Except for `notary_account_replaced`, naming the same notary is refused. When `notary_account_replaced` applies, name the same notary to select the replacement account; completed signers do not sign again.
+
+If a request's send was reversed, another send returns `ALREADY_SENT` with the message `This request's send was reversed and it cannot be sent again. Create a new request.` Create a new signing request.
+
+### Notarized artifact downloads
+
+Download a notary artifact with `GET /signing-requests/{id}/download?artifact=merged_package` or `GET /signing-requests/{id}/download?artifact=notarized_instrument`. The merged package is the complete signed package with its completion certificate. The notarized instrument is the notarized document alone and is available only for a single-document request.
+
+The response's `sha256` with `hash_name` set to `final_sealed_sha256` hashes exactly the downloaded bytes. A selected artifact that is not yet bound returns `409 NOTARIZATION_PENDING`.
+
+### Feature availability
+
+When company notary signing is off, Firma.dev refuses create, resend, assign, and reactivate operations, as well as adding a notary to or sending a signing request. Unassigning a notary and reducing access continue, as do reads, settings, suspension, removal, cancellation, decline, replacement, and completion of already sent work.
+
+When the platform switch `notary_signing_enabled` is off, enabling, preparing, authorizing, and starting a new notarization attempt are refused. An attempt that has not started signing is voided, while an attempt that has started signing finishes normally. Status, cancellation, decline, downloads, and replacement remain available, and this switch does not refuse sending a notary request.
+
+If Firma.dev temporarily turns off multi-document processing, every notary operation returns `403 NOTARY_NOT_ENABLED` after the usual checks: a malformed id still returns `404 NOT_FOUND`, and a notary artifact download without `artifact` still returns `400 VALIDATION_ERROR`. Notary work pauses and continues later; it is not voided or failed.
+
+### Webhooks and billing
+
+Six events are added: `notary.activated`, `notary.certificate.expiring`, `notary.certificate.expired`, `signing_request.notary.signed`, `signing_request.notary.failed`, and `signing_request.notary.paused`. The failed event is final; cancel the request and send a new one, and every signer signs again. A pause can end and the request then continues. See [Notary Events](/guides/webhooks#notary-events) for scopes, payloads, and pause recovery.
+
+An unpaid notary fee settles within a minute after credits arrive and is retried daily.
+
+### Migration notes
+
+- Keep API version 1. Add lowercase `notary` and `notary_id` to strict recipient input handling, and accept the notary-only `signing_url`, `notary_status`, and `notary_status_reason` response fields where documented.
+- Treat `notary_status` as the notarization status. Do not infer it from the request's independently derived `status`.
+- Put the idempotency key in the `Idempotency-Key` header for `POST /notaries` and in the `idempotency_key` body field for replace-notary.
+- Select a notary download with `artifact`, handle `409 NOTARIZATION_PENDING`, and request `notarized_instrument` only for a single-document request.
+- Subscribe company and workspace webhooks according to the scopes in [Notary Events](/guides/webhooks#notary-events).
+- Handle the company switch, the platform switch, and a temporary multi-document pause as separate states.
 
 ---
 
@@ -3139,3 +3199,10 @@ Tiered rate limits based on operation type:
 ### Migrating from v1.40.1 to v1.40.2
 - No API change
 - The `events` list of `POST /webhooks` and `PUT /webhooks/{id}` now names the 26 events Firma.dev sends; regenerate clients built from the spec
+
+### Migrating from v1.45.0 to v1.46.0
+
+- Keep API version 1. Accept lowercase `notary` with `notary_id` and the documented notary-only response fields; ordinary recipient shapes are unchanged.
+- Use `notary_status` for notarization and handle the three `notary_status_reason` values when it is `paused`.
+- Send each idempotency key in its route-specific location: the `Idempotency-Key` header on `POST /notaries`, and the `idempotency_key` body field on replace-notary.
+- Add handling for notary artifact selection, `409 NOTARIZATION_PENDING`, the three feature-off states, and the six [notary webhook events](/guides/webhooks#notary-events).

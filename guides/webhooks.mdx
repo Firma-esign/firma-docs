@@ -66,6 +66,29 @@ Firma sends the following event types:
 - `domain.verified` - Domain verified successfully
 - `domain.verification.failed` - Domain verification failed
 
+### Notary Events
+
+| Event | Scope and timing | `data` keys |
+| --- | --- | --- |
+| `notary.activated` | Company-wide webhooks only, never a workspace webhook; sent after atomic activation and charge | `company_id`, `roster_id`, `status`, `fee_status`, `expires_on` |
+| `notary.certificate.expiring` | Company-wide webhooks only, never a workspace webhook; sent 30 and 7 days before certificate expiry | `company_id`, `roster_id`, `days_remaining` |
+| `notary.certificate.expired` | Company-wide webhooks only, never a workspace webhook; sent at the first expiry reconciliation | `company_id`, `roster_id` |
+| `signing_request.notary.signed` | Company-wide webhooks and the request's workspace webhooks, never another workspace; sent once after the final sealed documents are bound | `request_id`, `workspace_id`, `recipient_id`, `safe_fingerprint`, `final_sealed_sha256` |
+| `signing_request.notary.failed` | Company-wide webhooks and the request's workspace webhooks, never another workspace; sent when the notary attempt reaches final failure | `request_id`, `workspace_id`, `recipient_id`, `failed_at` |
+| `signing_request.notary.paused` | Company-wide webhooks and the request's workspace webhooks, never another workspace; sent for a stored pause that can later end | `request_id`, `workspace_id`, `recipient_id`, `paused_at`, `reason` |
+
+Treat `signing_request.notary.failed` as final. Cancel the request and send a new one; every signer signs again. A `signing_request.notary.paused` pause can end, after which the request continues where it stopped.
+
+In `signing_request.notary.signed`, `final_sealed_sha256` is the final downloadable hash and `safe_fingerprint` is the safe certificate fingerprint.
+
+Handle `signing_request.notary.paused.data.reason` as follows:
+
+- `notary_suspended`: Reactivate the notary on the company roster or replace the notary on the request.
+- `notary_not_ready`: Wait for the notary to restore their commission, certificate, or identity confirmation, or replace the notary.
+- `notary_account_replaced`: `This notary's account was replaced. Use 'Replace notary' to hand the request to their new account.` Call replace-notary with the same notary to select the new account. Existing signers do not sign again.
+
+No commission-expiry webhook exists. Firma.dev sends commission reminders to the notary by email. No notary event payload includes a certificate serial.
+
 ## Two levels of enablement
 
 Webhook delivery requires the webhook's own switch and the master switch for its scope. Company webhooks use the company master switch. Workspace webhooks use that workspace's master switch and do not require the company switch.
@@ -82,6 +105,8 @@ At least one scope (company or workspace) must have its master switch on for any
 </Warning>
 
 When the master switch is off, Firma skips the event before logging a delivery attempt. `consecutive_failures` stays at `0` and the webhook shows no failure history, even though nothing is being delivered - there's no error to alert you.
+
+The three `notary.*` events reach only company-wide webhooks. The three `signing_request.notary.*` events reach company-wide webhooks and the webhooks of the request's workspace, never the webhooks of another workspace.
 
 ### Permissions
 

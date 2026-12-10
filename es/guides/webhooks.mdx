@@ -66,6 +66,29 @@ Firma envía los siguientes tipos de eventos:
 - `domain.verified` - Dominio verificado correctamente
 - `domain.verification.failed` - Falló la verificación del dominio
 
+### Eventos de notaría
+
+| Evento | Alcance y momento | Claves de `data` |
+| --- | --- | --- |
+| `notary.activated` | Solo webhooks de toda la empresa, nunca un webhook de espacio de trabajo; se envía después de la activación y el cobro atómicos | `company_id`, `roster_id`, `status`, `fee_status`, `expires_on` |
+| `notary.certificate.expiring` | Solo webhooks de toda la empresa, nunca un webhook de espacio de trabajo; se envía 30 y 7 días antes del vencimiento del certificado | `company_id`, `roster_id`, `days_remaining` |
+| `notary.certificate.expired` | Solo webhooks de toda la empresa, nunca un webhook de espacio de trabajo; se envía en la primera conciliación del vencimiento | `company_id`, `roster_id` |
+| `signing_request.notary.signed` | Webhooks de toda la empresa y del espacio de trabajo de la solicitud, nunca de otro espacio de trabajo; se envía una sola vez después de vincular los documentos finales sellados | `request_id`, `workspace_id`, `recipient_id`, `safe_fingerprint`, `final_sealed_sha256` |
+| `signing_request.notary.failed` | Webhooks de toda la empresa y del espacio de trabajo de la solicitud, nunca de otro espacio de trabajo; se envía cuando el intento del notario llega al fallo final | `request_id`, `workspace_id`, `recipient_id`, `failed_at` |
+| `signing_request.notary.paused` | Webhooks de toda la empresa y del espacio de trabajo de la solicitud, nunca de otro espacio de trabajo; se envía por una pausa guardada que puede terminar más adelante | `request_id`, `workspace_id`, `recipient_id`, `paused_at`, `reason` |
+
+Trata `signing_request.notary.failed` como final. Cancela la solicitud y envía una nueva; todos los firmantes vuelven a firmar. Una pausa de `signing_request.notary.paused` puede terminar, tras lo cual la solicitud continúa donde se detuvo.
+
+En `signing_request.notary.signed`, `final_sealed_sha256` es el hash descargable final y `safe_fingerprint` es la huella segura del certificado.
+
+Gestiona `signing_request.notary.paused.data.reason` de esta forma:
+
+- `notary_suspended`: Reactiva al notario en la lista de la empresa o reemplázalo en la solicitud.
+- `notary_not_ready`: Espera a que el notario restablezca su comisión, certificado o confirmación de identidad, o reemplázalo.
+- `notary_account_replaced`: `This notary's account was replaced. Use 'Replace notary' to hand the request to their new account.` Llama a replace-notary con el mismo notario para seleccionar la cuenta nueva. Los firmantes existentes no vuelven a firmar.
+
+No existe ningún webhook de vencimiento de la comisión. Firma.dev envía recordatorios de la comisión al notario por correo electrónico. Ningún payload de evento notarial incluye el número de serie de un certificado.
+
 ## Dos niveles de habilitación
 
 La entrega de webhooks requiere que **ambos interruptores estén activados**: un interruptor por webhook y un interruptor maestro a nivel de cuenta. Los dos son independientes, por lo que un webhook puede crearse y habilitarse correctamente sin llegar a disparar un solo evento.
@@ -82,6 +105,8 @@ Al menos un alcance (empresa o espacio de trabajo) debe tener su interruptor mae
 </Warning>
 
 Cuando el interruptor maestro está desactivado, Firma omite el evento antes de registrar un intento de entrega. `consecutive_failures` permanece en `0` y el webhook no muestra historial de fallos, aunque no se esté entregando nada - no hay ningún error que te alerte.
+
+Los tres eventos `notary.*` solo llegan a los webhooks de toda la empresa. Los tres eventos `signing_request.notary.*` llegan a los webhooks de toda la empresa y a los webhooks del espacio de trabajo de la solicitud, nunca a los webhooks de otro espacio de trabajo.
 
 ### Permisos
 

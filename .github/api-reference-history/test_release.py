@@ -820,7 +820,8 @@ NOTARY_DOC_PINS = {
    "Use `notary_status` as the authoritative notarization status. The signing request's `status` remains independently derived as before.",
    "Call `POST /signing-requests/{id}/replace-notary` only after the request is sent. Send the exact body `{notary_id, idempotency_key}`; the idempotency key is the `idempotency_key` body field.",
    "Replacement returns `409 NOTARY_AUTHORIZATION_EXISTS` after the notary attempt is authorized, after signing starts, after it is signed, or after it fails.",
-   "The merged package is the complete signed package with its completion certificate. The notarized instrument is the notarized document alone and is available only for a single-document request.",
+   "The merged package is the complete signed package with its completion certificate. The notarized instrument is the notarized document alone. For a request with more than one document, also send `document_id`, one of the `documents[].document_id` values of `GET /signing-requests/{id}`; without it the answer is `400 VALIDATION_ERROR`.",
+   "Select a notary download with `artifact`, handle `409 NOTARIZATION_PENDING`, and send `document_id` with `notarized_instrument` for a request with more than one document.",
    "A selected artifact that is not yet bound returns `409 NOTARIZATION_PENDING`.",
    "When company notary signing is off, Firma.dev refuses create, resend, assign, and reactivate operations, as well as adding a notary to or sending a signing request. Unassigning a notary and reducing access continue, as do reads, settings, suspension, removal, cancellation, decline, replacement, and completion of already sent work.",
    "When the platform switch `notary_signing_enabled` is off, enabling, preparing, authorizing, and starting a new notarization attempt are refused. An attempt that has not started signing is voided, while an attempt that has started signing finishes normally. Status, cancellation, decline, downloads, and replacement remain available, and this switch does not refuse sending a notary request.",
@@ -876,7 +877,8 @@ NOTARY_DOC_PINS = {
    "Usa `notary_status` como estado autoritativo de la notarización. El `status` de la solicitud de firma se sigue derivando de forma independiente, como antes.",
    "Llama a `POST /signing-requests/{id}/replace-notary` solo después de enviar la solicitud. Envía el cuerpo exacto `{notary_id, idempotency_key}`; la clave de idempotencia es el campo `idempotency_key` del cuerpo.",
    "El reemplazo devuelve `409 NOTARY_AUTHORIZATION_EXISTS` después de que se autorice el intento del notario, empiece la firma, se firme o falle.",
-   "El paquete combinado es el paquete firmado completo con su certificado de finalización. El instrumento notarial es únicamente el documento notarizado y solo está disponible para una solicitud con un único documento.",
+   "El paquete combinado es el paquete firmado completo con su certificado de finalización. El instrumento notarial es únicamente el documento notarizado. Para una solicitud con más de un documento, envía también `document_id`, uno de los valores `documents[].document_id` de `GET /signing-requests/{id}`; sin él, la respuesta es `400 VALIDATION_ERROR`.",
+   "Selecciona una descarga notarial mediante `artifact`, gestiona `409 NOTARIZATION_PENDING` y envía `document_id` con `notarized_instrument` para una solicitud con más de un documento.",
    "Un documento seleccionado que aún no está vinculado devuelve `409 NOTARIZATION_PENDING`.",
    "Cuando la firma notarial de la empresa está desactivada, Firma.dev rechaza las operaciones de creación, reenvío, asignación y reactivación, además de añadir un notario a una solicitud de firma o enviar esa solicitud. Siguen disponibles la desasignación de un notario y la reducción del acceso, así como las lecturas, la configuración, la suspensión, la eliminación, la cancelación, el rechazo, el reemplazo y la finalización del trabajo ya enviado.",
    "Cuando el interruptor de la plataforma `notary_signing_enabled` está desactivado, se rechazan la habilitación, la preparación, la autorización y el inicio de un intento nuevo de notarización. Un intento que no haya empezado a firmar se anula, mientras que uno que ya haya empezado termina con normalidad. Siguen disponibles el estado, la cancelación, el rechazo, las descargas y el reemplazo, y este interruptor no impide enviar una solicitud notarial.",
@@ -932,7 +934,8 @@ NOTARY_DOC_PINS = {
    "Utilisez `notary_status` comme statut de référence de la notarisation. Le `status` de la demande de signature reste dérivé indépendamment, comme auparavant.",
    "Appelez `POST /signing-requests/{id}/replace-notary` uniquement après l'envoi de la demande. Envoyez exactement le corps `{notary_id, idempotency_key}` ; la clé d'idempotence est le champ de corps `idempotency_key`.",
    "Le remplacement renvoie `409 NOTARY_AUTHORIZATION_EXISTS` après l'autorisation de la tentative du notaire, après le début de la signature, après sa signature ou après son échec.",
-   "Le paquet fusionné est le paquet signé complet avec son certificat d'achèvement. L'instrument notarié est uniquement le document notarié et n'est disponible que pour une demande contenant un seul document.",
+   "Le paquet fusionné est le paquet signé complet avec son certificat d'achèvement. L'instrument notarié est uniquement le document notarié. Pour une demande contenant plusieurs documents, envoyez aussi `document_id`, l'une des valeurs `documents[].document_id` de `GET /signing-requests/{id}` ; sans ce paramètre, la réponse est `400 VALIDATION_ERROR`.",
+   "Sélectionnez un téléchargement notarial avec `artifact`, gérez `409 NOTARIZATION_PENDING` et envoyez `document_id` avec `notarized_instrument` pour une demande contenant plusieurs documents.",
    "Un document sélectionné qui n'est pas encore lié renvoie `409 NOTARIZATION_PENDING`.",
    "Lorsque la signature notariale de l'entreprise est désactivée, Firma.dev refuse les opérations de création, de renvoi, d'affectation et de réactivation, ainsi que l'ajout d'un notaire à une demande de signature ou l'envoi de cette demande. La désaffectation d'un notaire et la réduction de l'accès restent disponibles, tout comme les lectures, les paramètres, la suspension, la suppression, l'annulation, le refus, le remplacement et l'achèvement du travail déjà envoyé.",
    "Lorsque l'interrupteur de plateforme `notary_signing_enabled` est désactivé, l'activation, la préparation, l'autorisation et le démarrage d'une nouvelle tentative de notarisation sont refusés. Une tentative dont la signature n'a pas commencé est annulée, tandis qu'une tentative dont la signature a commencé se termine normalement. Le statut, l'annulation, le refus, les téléchargements et le remplacement restent disponibles, et cet interrupteur n'empêche pas l'envoi d'une demande notariale.",
@@ -1373,6 +1376,40 @@ class NotaryReleaseGateTest(unittest.TestCase):
         self.assertEqual(len(NOTARY_COMPANY_ONLY_EVENTS), 3)
         self.assertEqual(len(NOTARY_REQUEST_SCOPED_EVENTS), 3)
         print("PASS: notary release gate (changelogs 3, webhook events 6, company-only 3, workspace-eligible 3, violations 0)")
+
+    def test_api_82_doc_id_changelog(self) -> None:
+        """api-82 the 1.46.0 entry explains document_id in en, es and fr"""
+        expected = {
+            "en": (
+                "The notarized instrument is the notarized document alone. For a request with more than one document, also send `document_id`, one of the `documents[].document_id` values of `GET /signing-requests/{id}`; without it the answer is `400 VALIDATION_ERROR`.",
+                "- Select a notary download with `artifact`, handle `409 NOTARIZATION_PENDING`, and send `document_id` with `notarized_instrument` for a request with more than one document.",
+            ),
+            "es": (
+                "El instrumento notarial es únicamente el documento notarizado. Para una solicitud con más de un documento, envía también `document_id`, uno de los valores `documents[].document_id` de `GET /signing-requests/{id}`; sin él, la respuesta es `400 VALIDATION_ERROR`.",
+                "- Selecciona una descarga notarial mediante `artifact`, gestiona `409 NOTARIZATION_PENDING` y envía `document_id` con `notarized_instrument` para una solicitud con más de un documento.",
+            ),
+            "fr": (
+                "L'instrument notarié est uniquement le document notarié. Pour une demande contenant plusieurs documents, envoyez aussi `document_id`, l'une des valeurs `documents[].document_id` de `GET /signing-requests/{id}` ; sans ce paramètre, la réponse est `400 VALIDATION_ERROR`.",
+                "- Sélectionnez un téléchargement notarial avec `artifact`, gérez `409 NOTARIZATION_PENDING` et envoyez `document_id` avec `notarized_instrument` pour une demande contenant plusieurs documents.",
+            ),
+        }
+        old = {
+            "en": "is available only for a single-document request",
+            "es": "solo está disponible para una solicitud con un único documento",
+            "fr": "n'est disponible que pour une demande contenant un seul document",
+        }
+        for locale in LANGUAGES:
+            with self.subTest(locale=locale):
+                page = self.page(locale, "api-changelog")
+                entry = _section(page, NOTARY_RELEASE_HEADING, ("## ",))
+                ending, bullet = expected[locale]
+                self.assertIn(ending, entry)
+                self.assertIn(bullet, entry)
+                self.assertNotIn(old[locale], entry)
+                self.assertNotIn("only for a single-document request", entry)
+                self.assertEqual(notary_changelog_violations(page, locale), [])
+                broken = page.replace(ending, old[locale])
+                self.assertNotEqual(notary_changelog_violations(broken, locale), [])
 
     def test_notary_release_gate_fail_closed(self) -> None:
         en_log = self.page("en", "api-changelog")

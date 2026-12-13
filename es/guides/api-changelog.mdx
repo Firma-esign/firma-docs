@@ -14,7 +14,7 @@ Este documento ofrece un registro de cambios detallado de todas las versiones de
 
 | Versión | Fecha | Tipo de Versión | Cambios Clave |
 |---------|------|--------------|-------------|
-| [v1.46.0](/es/guides/api-changelog#v1-46-0) | Por anunciar | Versión menor | Notarización en la versión 1 actual de la API: destinatarios y estado notariales, reemplazo después del envío, descarga de documentos notarizados, seis eventos de webhook, controles de la función y pautas de recuperación |
+| [v1.46.0](/es/guides/api-changelog#v1-46-0) | Por anunciar | Versión menor | Notarización en la versión 1 actual de la API: destinatarios y estado notariales, reemplazo después del envío, descarga de documentos notarizados, seis eventos de webhook, controles de la función y pautas de recuperación; horas de vencimiento de 0 a 8760, códigos precisos para las descargas notariales y motivos de rechazo legibles por máquina |
 | [v1.45.0](#v1-45-0) | 2026-11-24 | Versión menor | Marcos de verificación de firma por solicitud de firma: `show_signature_frame` se configura al crear, en create-and-send, con `PATCH` y con `PUT` mientras la solicitud es un borrador, y `GET` lo devuelve; `null` usa el valor del espacio de trabajo y luego el de la empresa; el esquema de configuración de la respuesta de plantilla se llama `TemplateResponseSettings` |
 | [v1.43.0](#v1-43-0) | 2026-11-15 | Versión menor | Paginación y totales de la lista: páginas y totales exactos en `GET /signing-requests` para las listas de estados que incluyen exactamente uno de `in_progress` o `expired`, `400 VALIDATION_ERROR` cuando habría que comprobar más de 50.000 solicitudes de firma; `message` y `sub_type` del webhook de rebote limpiados; `workspace.name` real en cinco eventos de webhook; reglas de nombres de destinatarios en los editores y reglas de preparación de `/users`; un `PUT` que añade un firmante o aprobador requiere `first_name` y una dirección de correo electrónico |
 | [v1.42.0](#v1-42-0) | 2026-11-12 | Versión menor | Rechazos del ciclo de vida: `409 DECLINED` al cancelar, `409 DECLINED` y `409 EXPIRED` al reenviar, `code` en los rechazos de `send`; `GET /signing-requests?status=declined` devuelve las solicitudes rechazadas; se retiran ocho nombres de eventos de webhook que Firma.dev nunca envía, con un array `warnings` en `POST /webhooks` y `PUT /webhooks/{id}`; nuevo evento `signing_request.recipient.email_bounced`; `all_complete` es `true` solo cuando todos los firmantes y aprobadores han terminado; payloads más completos de `signing_request.viewed` y `signing_request.completed` |
@@ -104,11 +104,17 @@ El reemplazo devuelve `409 NOTARY_AUTHORIZATION_EXISTS` después de que se autor
 
 Si se revirtió el envío de una solicitud, otro envío devuelve `ALREADY_SENT` con el mensaje `This request's send was reversed and it cannot be sent again. Create a new request.` Crea una solicitud de firma nueva.
 
+Los rechazos relacionados con notarios pueden incluir un `reason` legible por máquina junto a `error` y `code`: `paused_by_firma` (403 `NOTARY_NOT_ENABLED`), `not_set_up` y `suspended` (409 `NOTARY_NOT_ACTIVE`), `request_not_sent`, `same_notary` y `not_suspended` (409 `NOTARY_INVALID_STATE`), `not_assigned_to_workspace` (404 `NOTARY_NOT_FOUND`). El campo es opcional; los códigos de estado y los valores de `code` no dependen de él.
+
+`POST /signing-requests/create-and-send`: cuando se ha creado y enviado una solicitud con notario, pero después no se ha podido leer su estado notarial o enlace de firma, la respuesta 500 ahora incluye `signing_request_id`. La solicitud existe y se ha cobrado, así que léela con `GET /signing-requests/{id}` en vez de enviarla de nuevo.
+
 ### Descarga de documentos notarizados
 
 Descarga un documento notarial con `GET /signing-requests/{id}/download?artifact=merged_package` o `GET /signing-requests/{id}/download?artifact=notarized_instrument`. El paquete combinado es el paquete firmado completo con su certificado de finalización. El instrumento notarial es únicamente el documento notarizado. Para una solicitud con más de un documento, envía también `document_id`, uno de los valores `documents[].document_id` de `GET /signing-requests/{id}`; sin él, la respuesta es `400 VALIDATION_ERROR`.
 
-El campo `sha256` de la respuesta, con `hash_name` establecido en `final_sealed_sha256`, es el hash exacto de los bytes descargados. Un documento seleccionado que aún no está vinculado devuelve `409 NOTARIZATION_PENDING`.
+El campo `sha256` de la respuesta, con `hash_name` establecido en `final_sealed_sha256`, es el hash exacto de los bytes descargados.
+
+Las descargas de solicitudes con notario responden con un código preciso para cada estado: `NOTARIZATION_CANCELLED`, `NOTARIZATION_DECLINED`, `NOTARIZATION_EXPIRED`, `NOTARIZATION_AWAITING_SIGNERS`, `NOTARIZATION_AWAITING_NOTARY`, `NOTARIZATION_PAUSED` y `NOTARY_SIGNATURE_VERIFICATION_FAILED` (409) y `NOTARIZATION_UNAVAILABLE` (503, vuelve a intentarlo más tarde). `NOTARIZATION_PENDING` (409) solo significa que el notario ha firmado y Firma.dev está terminando el documento. Cuando se envía `artifact`, una solicitud con notario sin enviar responde como cualquier solicitud sin enviar.
 
 ### Disponibilidad de la función
 
@@ -116,7 +122,11 @@ Cuando la firma notarial de la empresa está desactivada, Firma.dev rechaza las 
 
 Cuando el interruptor de la plataforma `notary_signing_enabled` está desactivado, se rechazan la habilitación, la preparación, la autorización y el inicio de un intento nuevo de notarización. Un intento que no haya empezado a firmar se anula, mientras que uno que ya haya empezado termina con normalidad. Siguen disponibles el estado, la cancelación, el rechazo, las descargas y el reemplazo, y este interruptor no impide enviar una solicitud notarial.
 
-Si Firma.dev desactiva temporalmente el procesamiento multidocumento, todas las operaciones notariales devuelven `403 NOTARY_NOT_ENABLED` después de las comprobaciones habituales: un id mal formado sigue devolviendo `404 NOT_FOUND`, y una descarga de un artefacto notarial sin `artifact` sigue devolviendo `400 VALIDATION_ERROR`. El trabajo notarial se pausa y continúa más tarde; no se anula ni falla.
+Si Firma.dev desactiva temporalmente el procesamiento multidocumento, todas las operaciones notariales devuelven `403 NOTARY_NOT_ENABLED`. Las respuestas que se determinan antes de esta comprobación no cambian. Un id de solicitud de firma mal formado devuelve `404 NOT_FOUND`. Leer, enviar o descargar una solicitud de firma que no existe devuelve `404`. La descarga de un artefacto notarial devuelve `400 VALIDATION_ERROR` si se indica un `artifact` desconocido o un `document_id` mal formado, o si falta el parámetro `artifact`. El trabajo notarial se pausa y continúa más tarde; no se anula ni falla.
+
+### Horas de vencimiento
+
+`expiration_hours` acepta un número entero de 0 a 8760 (365 días) en las solicitudes de firma y las plantillas. `0` significa que la solicitud nunca vence. Un valor inferior a 0 o superior a 8760 devuelve `400 VALIDATION_ERROR`. `default_expiration_hours` en la configuración de la empresa acepta de 1 a 8760. Las solicitudes que ya se habían enviado conservan el valor almacenado.
 
 ### Webhooks y facturación
 
@@ -127,9 +137,10 @@ Una tarifa notarial impagada se liquida durante el minuto posterior a la llegada
 ### Notas de migración
 
 - Mantén la versión 1 de la API. Añade `notary` en minúsculas y `notary_id` al tratamiento estricto de destinatarios, y acepta los campos de respuesta exclusivos del notario `signing_url`, `notary_status` y `notary_status_reason` donde estén documentados.
+- Envía `expiration_hours` entre 0 y 8760.
 - Trata `notary_status` como el estado de la notarización. No lo deduzcas del `status` de la solicitud, que se deriva de forma independiente.
 - Coloca la clave de idempotencia en el encabezado `Idempotency-Key` para `POST /notaries` y en el campo `idempotency_key` del cuerpo para replace-notary.
-- Selecciona una descarga notarial mediante `artifact`, gestiona `409 NOTARIZATION_PENDING` y envía `document_id` con `notarized_instrument` para una solicitud con más de un documento.
+- Selecciona una descarga notarial mediante `artifact`, gestiona los códigos `NOTARIZATION_*` y envía `document_id` con `notarized_instrument` para una solicitud con más de un documento.
 - Suscribe los webhooks de empresa y espacio de trabajo de acuerdo con los alcances de [Eventos de notaría](/es/guides/webhooks#eventos-de-notaría).
 - Trata el interruptor de la empresa, el interruptor de la plataforma y una pausa multidocumento temporal como estados separados.
 
@@ -3150,6 +3161,7 @@ Límites de solicitudes escalonados según el tipo de operación:
 ### Migración de v1.45.0 a v1.46.0
 
 - Mantén la versión 1 de la API. Acepta `notary` en minúsculas con `notary_id` y los campos de respuesta exclusivos del notario documentados; las estructuras de los destinatarios ordinarios no cambian.
+- Envía `expiration_hours` entre 0 y 8760.
 - Usa `notary_status` para la notarización y gestiona los tres valores de `notary_status_reason` cuando sea `paused`.
 - Envía cada clave de idempotencia en la ubicación específica de su ruta: el encabezado `Idempotency-Key` en `POST /notaries` y el campo `idempotency_key` del cuerpo en replace-notary.
-- Añade la gestión de la selección de documentos notariales, `409 NOTARIZATION_PENDING`, los tres estados de desactivación y los seis [eventos de webhook notariales](/es/guides/webhooks#eventos-de-notaría).
+- Añade la gestión de la selección de documentos notariales, los códigos `NOTARIZATION_*`, los tres estados de desactivación y los seis [eventos de webhook notariales](/es/guides/webhooks#eventos-de-notaría).

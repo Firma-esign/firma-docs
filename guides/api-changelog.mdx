@@ -14,7 +14,7 @@ This document provides a detailed changelog of all Firma API versions, documenti
 
 | Version | Date | Release Type | Key Changes |
 |---------|------|--------------|-------------|
-| [v1.46.0](/guides/api-changelog#v1-46-0) | TBA | Minor Release | Notary signing in current API v1: notary recipients and status, post-send replacement, notarized artifact downloads, six webhook events, feature controls, and recovery guidance |
+| [v1.46.0](/guides/api-changelog#v1-46-0) | TBA | Minor Release | Notary signing in current API v1: notary recipients and status, post-send replacement, notarized artifact downloads, six webhook events, feature controls, and recovery guidance; expiration hours from 0 to 8760, precise notary download codes, and machine-readable refusal reasons |
 | [v1.45.0](#v1-45-0) | 2026-11-24 | Minor Release | Signature verification frames per signing request: `show_signature_frame` set on create, create-and-send, `PATCH` and `PUT` while the request is a draft and returned by `GET`; `null` uses the workspace value, then the company value; the template response settings schema is named `TemplateResponseSettings` |
 | [v1.43.0](#v1-43-0) | 2026-11-15 | Minor Release | List paging and totals: exact pages and totals on `GET /signing-requests` for status lists with exactly one of `in_progress` or `expired`, `400 VALIDATION_ERROR` when more than 50,000 signing requests would have to be checked; bounce webhook `message` and `sub_type` cleaned; real `workspace.name` in five webhook events; recipient name rules in the editors and `/users` readiness rules; a `PUT` that adds a signer or approver requires `first_name` and an e-mail address |
 | [v1.42.0](#v1-42-0) | 2026-11-12 | Minor Release | Lifecycle refusals: `409 DECLINED` on cancel, `409 DECLINED` and `409 EXPIRED` on resend, `code` on `send` refusals; `GET /signing-requests?status=declined` returns the declined requests; eight webhook event names that Firma.dev never sends are retired, with a `warnings` array on `POST /webhooks` and `PUT /webhooks/{id}`; new event `signing_request.recipient.email_bounced`; `all_complete` is `true` only when every signer and approver has finished; fuller `signing_request.viewed` and `signing_request.completed` payloads |
@@ -105,11 +105,17 @@ Replacement returns `409 NOTARY_AUTHORIZATION_EXISTS` after the notary attempt i
 
 If a request's send was reversed, another send returns `ALREADY_SENT` with the message `This request's send was reversed and it cannot be sent again. Create a new request.` Create a new signing request.
 
+Notary refusals can include a machine-readable `reason` next to `error` and `code`: `paused_by_firma` (403 `NOTARY_NOT_ENABLED`), `not_set_up` and `suspended` (409 `NOTARY_NOT_ACTIVE`), `request_not_sent`, `same_notary` and `not_suspended` (409 `NOTARY_INVALID_STATE`), `not_assigned_to_workspace` (404 `NOTARY_NOT_FOUND`). The field is optional; status codes and `code` values do not depend on it.
+
+`POST /signing-requests/create-and-send`: when a request with a notary was created and sent but its notary status or signing link could not be read afterwards, the 500 answer now carries `signing_request_id`. The request exists and was charged, so read it with `GET /signing-requests/{id}` instead of sending it again.
+
 ### Notarized artifact downloads
 
 Download a notary artifact with `GET /signing-requests/{id}/download?artifact=merged_package` or `GET /signing-requests/{id}/download?artifact=notarized_instrument`. The merged package is the complete signed package with its completion certificate. The notarized instrument is the notarized document alone. For a request with more than one document, also send `document_id`, one of the `documents[].document_id` values of `GET /signing-requests/{id}`; without it the answer is `400 VALIDATION_ERROR`.
 
-The response's `sha256` with `hash_name` set to `final_sealed_sha256` hashes exactly the downloaded bytes. A selected artifact that is not yet bound returns `409 NOTARIZATION_PENDING`.
+The response's `sha256` with `hash_name` set to `final_sealed_sha256` hashes exactly the downloaded bytes.
+
+Downloads of notary requests answer a precise code for each state: `NOTARIZATION_CANCELLED`, `NOTARIZATION_DECLINED`, `NOTARIZATION_EXPIRED`, `NOTARIZATION_AWAITING_SIGNERS`, `NOTARIZATION_AWAITING_NOTARY`, `NOTARIZATION_PAUSED` and `NOTARY_SIGNATURE_VERIFICATION_FAILED` (409), and `NOTARIZATION_UNAVAILABLE` (503, retry later). `NOTARIZATION_PENDING` (409) means only that the notary has signed and Firma.dev is finishing the document. When `artifact` is sent, an unsent notary request answers like any unsent request.
 
 ### Feature availability
 
@@ -117,7 +123,11 @@ When company notary signing is off, Firma.dev refuses create, resend, assign, an
 
 When the platform switch `notary_signing_enabled` is off, enabling, preparing, authorizing, and starting a new notarization attempt are refused. An attempt that has not started signing is voided, while an attempt that has started signing finishes normally. Status, cancellation, decline, downloads, and replacement remain available, and this switch does not refuse sending a notary request.
 
-If Firma.dev temporarily turns off multi-document processing, every notary operation returns `403 NOTARY_NOT_ENABLED` after the usual checks: a malformed id still returns `404 NOT_FOUND`, and a notary artifact download without `artifact` still returns `400 VALIDATION_ERROR`. Notary work pauses and continues later; it is not voided or failed.
+If Firma.dev temporarily turns off multi-document processing, every notary operation returns `403 NOTARY_NOT_ENABLED`. Answers that are decided before this check stay the same: a malformed signing request id returns `404 NOT_FOUND`, reading, sending, or downloading a signing request that does not exist returns `404`, and a notary artifact download with an unknown `artifact`, a malformed `document_id`, or no `artifact` returns `400 VALIDATION_ERROR`. Notary work pauses and continues later; it is not voided or failed.
+
+### Expiration hours
+
+`expiration_hours` takes a whole number from 0 to 8760 (365 days) on signing requests and templates. `0` means the request never expires. A value below 0 or above 8760 returns `400 VALIDATION_ERROR`. `default_expiration_hours` in the company settings takes 1 to 8760. Requests that were already sent keep their stored value.
 
 ### Webhooks and billing
 
@@ -128,9 +138,10 @@ An unpaid notary fee settles within a minute after credits arrive and is retried
 ### Migration notes
 
 - Keep API version 1. Add lowercase `notary` and `notary_id` to strict recipient input handling, and accept the notary-only `signing_url`, `notary_status`, and `notary_status_reason` response fields where documented.
+- Send `expiration_hours` between 0 and 8760.
 - Treat `notary_status` as the notarization status. Do not infer it from the request's independently derived `status`.
 - Put the idempotency key in the `Idempotency-Key` header for `POST /notaries` and in the `idempotency_key` body field for replace-notary.
-- Select a notary download with `artifact`, handle `409 NOTARIZATION_PENDING`, and send `document_id` with `notarized_instrument` for a request with more than one document.
+- Select a notary download with `artifact`, handle the `NOTARIZATION_*` codes, and send `document_id` with `notarized_instrument` for a request with more than one document.
 - Subscribe company and workspace webhooks according to the scopes in [Notary Events](/guides/webhooks#notary-events).
 - Handle the company switch, the platform switch, and a temporary multi-document pause as separate states.
 
@@ -3203,6 +3214,7 @@ Tiered rate limits based on operation type:
 ### Migrating from v1.45.0 to v1.46.0
 
 - Keep API version 1. Accept lowercase `notary` with `notary_id` and the documented notary-only response fields; ordinary recipient shapes are unchanged.
+- Send `expiration_hours` between 0 and 8760.
 - Use `notary_status` for notarization and handle the three `notary_status_reason` values when it is `paused`.
 - Send each idempotency key in its route-specific location: the `Idempotency-Key` header on `POST /notaries`, and the `idempotency_key` body field on replace-notary.
-- Add handling for notary artifact selection, `409 NOTARIZATION_PENDING`, the three feature-off states, and the six [notary webhook events](/guides/webhooks#notary-events).
+- Add handling for notary artifact selection, the `NOTARIZATION_*` codes, the three feature-off states, and the six [notary webhook events](/guides/webhooks#notary-events).

@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "API de Socios de Firma",
-    "description": "API RESTful para firma de documentos y gestión de plantillas.\n\n**Autenticación**: Todos los endpoints requieren autenticación mediante clave API a través del encabezado `Authorization`. Usa tu clave API directamente sin ningún prefijo (por ejemplo, `your-api-key`). El prefijo Bearer es opcional pero no obligatorio.\n\n**Características de Seguridad**:\n- Validación de entrada usando esquemas Zod con mensajes de error detallados a nivel de campo\n- Tokens JWT firmados con RSA-256 para el acceso al Editor de Plantillas incrustado\n\n**Límite de Solicitudes**: Los límites de solicitudes están escalonados según el tipo de operación:\n- Operaciones de lectura (GET): 200 solicitudes por minuto\n- Operaciones de escritura (POST/PUT/PATCH/DELETE): 120 solicitudes por minuto\n- Operaciones CRUD de webhooks: 60 solicitudes por minuto\n- Prueba de webhook: 10 solicitudes por minuto\n- Regeneración/expiración de clave API: 1 solicitud por minuto\n- Rotación de secreto de webhook: 1 solicitud por minuto\n\nCuando se superan los límites de solicitudes, la API devuelve una respuesta `429 Too Many Requests` con los encabezados:\n- `X-RateLimit-Limit`: Máximo de solicitudes por minuto para este endpoint\n- `X-RateLimit-Remaining`: Solicitudes restantes en la ventana actual\n- `X-RateLimit-Reset`: Marca de tiempo Unix de cuándo se restablece el límite\n- `Retry-After`: Segundos hasta que se permita reintentar\n\n**Manejo de Errores**: Todos los errores devuelven respuestas JSON estructuradas con `error` (mensaje legible para humanos), `code` (identificador legible por máquina) y `details` (errores de validación a nivel de campo cuando corresponda).\n\n**Integración del Editor de Plantillas Incrustado**: El Editor de Plantillas de Firma se puede incrustar en tu aplicación usando una biblioteca JavaScript independiente.\n\n```html\n<!-- Carga la biblioteca del Editor de Plantillas de Firma -->\n<script src=\"https://api.firma.dev/functions/v1/embed-proxy/template-editor.js\"></script>\n\n<script>\n// Genera el token JWT vía API primero\nfetch('https://api.firma.dev/functions/v1/signing-request-api/generate-template-token', {\n  method: 'POST',\n  headers: {\n    'Authorization': 'YOUR_API_KEY',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n    companies_workspaces_templates_id: 'template-id'\n  })\n})\n.then(res => res.json())\n.then(data => {\n  // Inicializa el editor con el token JWT\n  window.FirmaTemplateEditor.init({\n    container: '#firma-editor-container',\n    jwt: data.token,\n    templateId: 'template-id',\n    theme: 'dark',\n    readOnly: false,\n    onSave: (savedData) => {\n      console.log('Template saved:', savedData);\n    },\n    onError: (error) => {\n      console.error('Editor error:', error);\n    },\n    onLoad: (template) => {\n      console.log('Template loaded:', template);\n    }\n  });\n});\n</script>\n```\n\n**Encabezado X-Firma-Deprecation**: Algunas operaciones de creación de sellos y de actualización de imagen devuelven un encabezado de respuesta `X-Firma-Deprecation` cuando se invocan a través del edge gateway, indicando que la operación debe realizarse en el host principal de la API.\n\n**Documentos múltiples (API 01.39.00, disponible para todas las empresas)**: una plantilla o solicitud de firma puede contener hasta 20 documentos. Las rutas del subrecurso `/documents` y las claves `documents`, `documents_version` y `documents_layout_version` se ofrecen a todas las empresas. Mientras la edición multidocumento está suspendida, los elementos en la ruta multidocumento de solo lectura conservan las lecturas individuales y las descargas de documentos (una plantilla aún se puede eliminar), pero las demás modificaciones responden `409 MULTI_DOCUMENT_READ_ONLY`; los elementos en la ruta de un solo documento no tienen rutas `/documents` (`404 NOT_FOUND`) ni claves de respuesta multidocumento, y las respuestas de listado y creación omiten esas claves.\n\n**Sellos de plantilla al crear (API 01.39.01)**: crear una solicitud de firma a partir de una plantilla con `POST /signing-requests` o `POST /signing-requests/create-and-send` ahora hereda los participantes de sello de la plantilla, y los campos de la plantilla que les pertenecen, cuando `seal_participants` está ausente o es `null`. Esto cambia el comportamiento de v1 sin incrementar la versión; envía `seal_participants: []` para crear la solicitud sin sellos. `POST /templates/{id}/duplicate` también traslada los participantes de sello de la plantilla; consulta esa operación para ver cómo gestiona las versiones de los sellos y la suspensión de la edición multidocumento. `GET /templates/{id}` devuelve `seal_participants`, y `POST /templates` responde `warnings` cuando su cuerpo contiene claves que ignora.",
-    "version": "01.45.00",
+    "description": "API RESTful para firma de documentos y gestión de plantillas.\n\n**Autenticación**: Todos los endpoints requieren autenticación mediante clave API a través del encabezado `Authorization`. Usa tu clave API directamente sin ningún prefijo (por ejemplo, `your-api-key`). El prefijo Bearer es opcional pero no obligatorio.\n\n**Características de Seguridad**:\n- Validación de entrada usando esquemas Zod con mensajes de error detallados a nivel de campo\n- Tokens JWT firmados con RSA-256 para el acceso al Editor de Plantillas incrustado\n\n**Límite de Solicitudes**: Los límites de solicitudes están escalonados según el tipo de operación:\n- Operaciones de lectura (GET): 200 solicitudes por minuto\n- Operaciones de escritura (POST/PUT/PATCH/DELETE): 120 solicitudes por minuto\n- Operaciones CRUD de webhooks: 60 solicitudes por minuto\n- Prueba de webhook: 10 solicitudes por minuto\n- Regeneración/expiración de clave API: 1 solicitud por minuto\n- Rotación de secreto de webhook: 1 solicitud por minuto\n\nCuando se superan los límites de solicitudes, la API devuelve una respuesta `429 Too Many Requests` con los encabezados:\n- `X-RateLimit-Limit`: Máximo de solicitudes por minuto para este endpoint\n- `X-RateLimit-Remaining`: Solicitudes restantes en la ventana actual\n- `X-RateLimit-Reset`: Marca de tiempo Unix de cuándo se restablece el límite\n- `Retry-After`: Segundos hasta que se permita reintentar\n\n**Manejo de Errores**: Todos los errores devuelven respuestas JSON estructuradas con `error` (mensaje legible para humanos), `code` (identificador legible por máquina) y `details` (errores de validación a nivel de campo cuando corresponda).\n\n**Marcas de tiempo**: Cada campo de respuesta documentado con el formato `date-time` es una cadena de fecha y hora ISO 8601 (RFC 3339) en UTC. La forma del texto varía según el campo: los segundos fraccionarios tienen entre cero y seis dígitos, y la zona UTC se escribe como `Z` o como `+00:00`. Por ejemplo, una misma respuesta puede contener `2026-09-15T13:12:40.686732+00:00`, `2026-09-15T13:12:41.093+00:00` y `2026-09-16T13:12:41.093Z`. Analiza las marcas de tiempo con un analizador ISO 8601 estándar y no las compares con una cadena de formato fija.\n\n**Integración del Editor de Plantillas Incrustado**: El Editor de Plantillas de Firma se puede incrustar en tu aplicación usando una biblioteca JavaScript independiente.\n\n```html\n<!-- Carga la biblioteca del Editor de Plantillas de Firma -->\n<script src=\"https://api.firma.dev/functions/v1/embed-proxy/template-editor.js\"></script>\n\n<script>\n// Genera el token JWT vía API primero\nfetch('https://api.firma.dev/functions/v1/signing-request-api/generate-template-token', {\n  method: 'POST',\n  headers: {\n    'Authorization': 'YOUR_API_KEY',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n    companies_workspaces_templates_id: 'template-id'\n  })\n})\n.then(res => res.json())\n.then(data => {\n  // Inicializa el editor con el token JWT\n  window.FirmaTemplateEditor.init({\n    container: '#firma-editor-container',\n    jwt: data.token,\n    templateId: 'template-id',\n    theme: 'dark',\n    readOnly: false,\n    onSave: (savedData) => {\n      console.log('Template saved:', savedData);\n    },\n    onError: (error) => {\n      console.error('Editor error:', error);\n    },\n    onLoad: (template) => {\n      console.log('Template loaded:', template);\n    }\n  });\n});\n</script>\n```\n\n**Encabezado X-Firma-Deprecation**: Algunas operaciones de creación de sellos y de actualización de imagen devuelven un encabezado de respuesta `X-Firma-Deprecation` cuando se invocan a través del edge gateway, indicando que la operación debe realizarse en el host principal de la API.\n\n**Documentos múltiples (API 01.39.00, disponible para todas las empresas)**: una plantilla o solicitud de firma puede contener hasta 20 documentos. Las rutas del subrecurso `/documents` y las claves `documents`, `documents_version` y `documents_layout_version` se ofrecen a todas las empresas. Mientras la edición multidocumento está suspendida, los elementos en la ruta multidocumento de solo lectura conservan las lecturas individuales y las descargas de documentos (una plantilla aún se puede eliminar), pero las demás modificaciones responden `409 MULTI_DOCUMENT_READ_ONLY`; los elementos en la ruta de un solo documento no tienen rutas `/documents` (`404 NOT_FOUND`) ni claves de respuesta multidocumento, y las respuestas de listado y creación omiten esas claves.\n\n**Sellos de plantilla al crear (API 01.39.01)**: crear una solicitud de firma a partir de una plantilla con `POST /signing-requests` o `POST /signing-requests/create-and-send` ahora hereda los participantes de sello de la plantilla, y los campos de la plantilla que les pertenecen, cuando `seal_participants` está ausente o es `null`. Esto cambia el comportamiento de v1 sin incrementar la versión; envía `seal_participants: []` para crear la solicitud sin sellos. `POST /templates/{id}/duplicate` también traslada los participantes de sello de la plantilla; consulta esa operación para ver cómo gestiona las versiones de los sellos y la suspensión de la edición multidocumento. `GET /templates/{id}` devuelve `seal_participants`, y `POST /templates` responde `warnings` cuando su cuerpo contiene claves que ignora.\n\n**Firma notarial (API 01.46.00)**: Este trabajo es aditivo y la versión 1 de la API no cambia, por lo que todos los endpoints existentes conservan las estructuras que tienen hoy. Un destinatario puede usar la designación en minúsculas `notary` junto con `notary_id`; las estructuras de los destinatarios ordinarios no cambian y solo una fila de notario incluye un enlace `https://notary.firma.dev/notary/sign/...`. `notary_status` es el estado autoritativo de la notarización de una solicitud, mientras que el `status` de la solicitud se sigue derivando de forma independiente, como antes. `POST /signing-requests/{id}/replace-notary` reemplaza al notario después del envío y recibe una clave de idempotencia en el cuerpo. La descarga distingue el paquete combinado y el instrumento notarial; hasta que el archivo seleccionado esté listo, responde con un código que indica el estado de la solicitud, por ejemplo 409 `NOTARIZATION_PENDING` mientras Firma.dev termina el documento. Consulta la etiqueta Notaries para ver los interruptores de la función.",
+    "version": "01.46.00",
     "contact": {
       "name": "API Support",
       "url": "https://firma.com/support"
@@ -72,6 +72,10 @@
     {
       "name": "Signer Terms",
       "description": "Términos de servicio / declaraciones de consentimiento personalizadas del firmante, a nivel de empresa con anulaciones por espacio de trabajo según el idioma"
+    },
+    {
+      "name": "Notaries",
+      "description": "Una clave de empresa es la clave de API del espacio de trabajo protegido de la empresa y actúa en nombre de toda la empresa; una clave de espacio de trabajo está fijada a su propio espacio de trabajo y solo ve filas reducidas (activas, asignadas o accesibles mediante el notary_access del espacio de trabajo). Se devuelve un único 404 (NOTARY_NOT_FOUND) que no revela información para elementos ausentes, ajenos, eliminados o no permitidos, de modo que quien llama no puede distinguirlos. Con la firma notarial de la empresa desactivada, las operaciones que inician un trabajo de notarización nuevo se rechazan con 403 NOTARY_NOT_ENABLED: invitar a un notario, reenviar una invitación, asignar un notario a un espacio de trabajo, reactivar un notario suspendido o eliminado, añadir un notario a una solicitud de firma y enviar una solicitud notarial. Las lecturas, la configuración, la suspensión y la eliminación siguen funcionando. Quitar la asignación de un notario también sigue funcionando. El trabajo ya enviado todavía puede completarse, cancelarse o rechazarse, y se puede reemplazar a su notario. Con el interruptor de la plataforma `notary_signing_enabled` desactivado, no pueden empezar intentos nuevos de notarización: habilitar, preparar, autorizar e iniciar la firma se rechazan; un intento que no ha empezado a firmar se anula; un intento que ya ha empezado a firmar termina con normalidad; el estado, la cancelación, el rechazo, las descargas y el reemplazo siguen disponibles; este interruptor no rechaza el envío de una solicitud notarial. Si Firma.dev desactiva temporalmente el procesamiento multidocumento, todas las operaciones notariales devuelven 403 NOTARY_NOT_ENABLED, incluida la lectura de una solicitud con notario. Las respuestas que se determinan antes de esta comprobación no cambian. Un id de solicitud de firma mal formado devuelve 404 NOT_FOUND. Leer, enviar o descargar una solicitud de firma que no existe devuelve 404. La descarga de un artefacto notarial devuelve 400 VALIDATION_ERROR si se indica un artifact desconocido o un document_id mal formado, o si falta el parámetro artifact. El trabajo notarial se pausa y continúa más tarde; no se anula ni falla."
     }
   ],
   "components": {
@@ -614,9 +618,8 @@
           },
           "expiration_hours": {
             "type": "integer",
-            "minimum": 1,
             "default": 168,
-            "description": "Horas hasta que expiren las solicitudes de firma creadas a partir de esta plantilla"
+            "description": "Horas antes de que expire la solicitud; 0 significa que nunca expira. Las solicitudes de firma creadas a partir de esta plantilla usan este valor."
           },
           "credit_cost": {
             "type": "integer",
@@ -751,9 +754,10 @@
             "enum": [
               "Signer",
               "Approver",
-              "CC"
+              "CC",
+              "notary"
             ],
-            "description": "Rol del destinatario. Signer firma el documento, Approver aprueba con campos de aprobación, CC recibe una copia al finalizar."
+            "description": "Rol del destinatario. Signer firma el documento, Approver aprueba con campos de aprobación, CC recibe una copia al finalizar. Un destinatario notario usa exactamente el valor en minúsculas `notary` (una variante con otra combinación de mayúsculas y minúsculas se rechaza con 400); necesita `notary_id`, debe ser el último participante con el orden de firma activado y se permite como máximo uno."
           },
           "order": {
             "type": "integer",
@@ -946,6 +950,19 @@
               "approval_date"
             ],
             "description": "Tipo del campo"
+          },
+          "notary_value": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "commissioned_name",
+              "commission_number",
+              "commission_county",
+              "commission_expiry",
+              "notarial_date",
+              null
+            ],
+            "description": "El marcador de valor notarial de un campo de texto propiedad del notario, o null. El `format_rules.notaryValue` interno nunca se devuelve."
           },
           "required": {
             "type": "boolean",
@@ -1172,9 +1189,8 @@
           },
           "expiration_hours": {
             "type": "integer",
-            "minimum": 1,
             "default": 168,
-            "description": "Horas hasta que la solicitud de firma expire (por defecto: 168 = 7 días)"
+            "description": "Horas antes de que expire la solicitud; 0 significa que nunca expira. El valor predeterminado es 168 horas (7 días)."
           },
           "expires_at": {
             "type": "string",
@@ -1385,9 +1401,10 @@
             "enum": [
               "Signer",
               "Approver",
-              "CC"
+              "CC",
+              "notary"
             ],
-            "description": "Rol del destinatario. El Firmante firma el documento, el Aprobador aprueba con campos de aprobación, CC recibe una copia cuando se completa."
+            "description": "Rol del destinatario. Signer firma el documento, Approver aprueba con campos de aprobación, CC recibe una copia al finalizar. Un destinatario notario usa exactamente el valor en minúsculas `notary` (una variante con otra combinación de mayúsculas y minúsculas se rechaza con 400); necesita `notary_id`, debe ser el último participante con el orden de firma activado y se permite como máximo uno."
           },
           "order": {
             "type": "integer",
@@ -1445,9 +1462,8 @@
           },
           "expiration_hours": {
             "type": "integer",
-            "minimum": 1,
             "default": 168,
-            "description": "Horas hasta que la solicitud de firma expire (por defecto: 168 = 7 días)"
+            "description": "Horas antes de que expire la solicitud; 0 significa que nunca expira. El valor predeterminado es 168 horas (7 días)."
           },
           "template_id": {
             "type": "string",
@@ -1562,9 +1578,10 @@
             "enum": [
               "Signer",
               "Approver",
-              "CC"
+              "CC",
+              "notary"
             ],
-            "description": "Rol del destinatario. El Firmante firma el documento, el Aprobador aprueba con campos de aprobación, CC recibe una copia cuando se completa."
+            "description": "Rol del destinatario. Signer firma el documento, Approver aprueba con campos de aprobación, CC recibe una copia al finalizar. Un destinatario notario usa exactamente el valor en minúsculas `notary` (una variante con otra combinación de mayúsculas y minúsculas se rechaza con 400); necesita `notary_id`, debe ser el último participante con el orden de firma activado y se permite como máximo uno."
           },
           "order": {
             "type": "integer",
@@ -1789,7 +1806,7 @@
           },
           "expiration_hours": {
             "type": "integer",
-            "description": "Horas hasta que expira la Solicitud de Firma"
+            "description": "Horas antes de que expire la solicitud; 0 significa que nunca expira."
           },
           "expires_at": {
             "type": "string",
@@ -2378,14 +2395,20 @@
             "enum": [
               "Signer",
               "Approver",
-              "CC"
+              "CC",
+              "notary"
             ],
-            "description": "Rol del destinatario. Signer firma el documento, Approver aprueba con campos de aprobación, CC recibe una copia al completarse."
+            "description": "Rol del destinatario. Signer firma el documento, Approver aprueba con campos de aprobación, CC recibe una copia al finalizar. Un destinatario notario usa exactamente el valor en minúsculas `notary` (una variante con otra combinación de mayúsculas y minúsculas se rechaza con 400); necesita `notary_id`, debe ser el último participante con el orden de firma activado y se permite como máximo uno."
+          },
+          "notary_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Obligatorio cuando designation es `notary`: el id de un notario de la lista de notarios de la empresa. Debe estar ausente para Signer, Approver y CC. El nombre y la dirección de correo electrónico del notario se toman de la lista de notarios."
           },
           "order": {
             "type": "integer",
             "minimum": 1,
-            "description": "Número de secuencia de firma. Los destinatarios deben firmar en orden, firmando primero los números más bajos. Este campo es obligatorio para todos los destinatarios."
+            "description": "Número de secuencia de firma. Los destinatarios deben firmar en orden, firmando primero los números más bajos. Este campo es obligatorio para todos los destinatarios. Un notario necesita order, un número entero de 1 o más, posterior al de todos los demás participantes."
           },
           "phone_number": {
             "type": "string",
@@ -2467,6 +2490,7 @@
               "signature",
               "text",
               "date",
+              "signing_date",
               "checkbox",
               "dropdown",
               "initial",
@@ -2479,7 +2503,18 @@
               "approval_checkmark",
               "approval_date"
             ],
-            "description": "Tipo de campo. Acepta 'initial' o 'initials' (normalizado a 'initial'), 'textarea' o 'text_area' (normalizado a 'text_area')."
+            "description": "Tipo de campo. Acepta 'initial' o 'initials' (normalizado a 'initial'), 'textarea' o 'text_area' (normalizado a 'text_area'). `signing_date` es solo para campos de un Signer o de un notario; en un notario se almacena como un `date` de solo lectura cuyo valor predeterminado es la fecha de firma. `approval_signature`, `approval_checkmark`, `approval_date` y `file` se rechazan para un notario, y un campo de notario no puede pertenecer a un sello."
+          },
+          "notary_value": {
+            "type": "string",
+            "enum": [
+              "commissioned_name",
+              "commission_number",
+              "commission_county",
+              "commission_expiry",
+              "notarial_date"
+            ],
+            "description": "Solo para un campo `text` propiedad del notario: el servidor lo rellena con el nombre que figura en la comisión del notario, el número de comisión, el condado de la comisión, la expiración de la comisión o la fecha notarial. El servidor lo almacena como `format_rules.notaryValue`, hace que el campo sea de solo lectura y proporciona el valor; enviar tú mismo `format_rules.notaryValue`, o un valor (`value`, `final_value`, `read_only_value`, `date_default`, `prefilled_data`) para ese campo, se rechaza con 400 VALIDATION_ERROR. Las solicitudes sin notario no cambian."
           },
           "position": {
             "type": "object",
@@ -2566,7 +2601,7 @@
           "date_signing_default": {
             "type": "boolean",
             "default": false,
-            "description": "Usar la fecha de firma como valor predeterminado"
+            "description": "Usar la fecha de firma como valor predeterminado; para un notario, una fecha automática escrita por una etiqueta de anclaje también debe enviar `read_only: true`, o la solicitud se rechaza con 400 VALIDATION_ERROR."
           },
           "multi_group_id": {
             "type": "string",
@@ -2824,7 +2859,7 @@
           "date_signing_default": {
             "type": "boolean",
             "default": false,
-            "description": "Usar la fecha de firma como valor predeterminado"
+            "description": "Usar la fecha de firma como valor predeterminado; para un notario, una fecha automática escrita por una etiqueta de anclaje también debe enviar `read_only: true`, o la solicitud se rechaza con 400 VALIDATION_ERROR."
           },
           "multi_group_id": {
             "type": "string",
@@ -3021,9 +3056,10 @@
             "enum": [
               "Signer",
               "Approver",
-              "CC"
+              "CC",
+              "notary"
             ],
-            "description": "Rol del destinatario. El Firmante firma el documento, el Aprobador aprueba con campos de aprobación, CC recibe una copia al completarse."
+            "description": "Rol del destinatario. Signer firma el documento, Approver aprueba con campos de aprobación, CC recibe una copia al finalizar. Un destinatario notario usa exactamente el valor en minúsculas `notary` (una variante con otra combinación de mayúsculas y minúsculas se rechaza con 400); necesita `notary_id`, debe ser el último participante con el orden de firma activado y se permite como máximo uno."
           },
           "order": {
             "type": "integer",
@@ -3508,9 +3544,9 @@
               },
               "expiration_hours": {
                 "type": "integer",
-                "minimum": 1,
+                "minimum": 0,
                 "default": 168,
-                "description": "Horas hasta que expire la Solicitud de Firma (predeterminado: 168 = 7 días)"
+                "description": "Horas antes de que expire la solicitud; 0 significa que nunca expira. El valor predeterminado es 168 horas (7 días)."
               },
               "recipients": {
                 "type": "array",
@@ -3626,8 +3662,8 @@
               },
               "expiration_hours": {
                 "type": "integer",
-                "minimum": 1,
-                "description": "Sobrescribir las horas de expiración de la Plantilla"
+                "minimum": 0,
+                "description": "Horas antes de que expire la solicitud; 0 significa que nunca expira. Sobrescribe el valor de expiración de la plantilla."
               },
               "recipients": {
                 "type": "array",
@@ -3751,7 +3787,9 @@
               },
               "expiration_hours": {
                 "type": "integer",
-                "minimum": 1
+                "minimum": 0,
+                "maximum": 8760,
+                "description": "Horas antes de que expire la solicitud, de 0 a 8760 (365 días); 0 significa que nunca expira."
               },
               "settings": {
                 "$ref": "#/components/schemas/SigningRequestSettings"
@@ -4743,6 +4781,9 @@
             "type": "string",
             "description": "Código de error legible por máquina. Códigos relacionados con sellos: SEALS_DISABLED, SEAL_ALREADY_REVOKED, SEAL_CREATION_DISABLED_EDGE, SEAL_ERASE_NOT_ELIGIBLE, SEAL_IMAGE_INVALID, SEAL_MUTATION_NOT_ALLOWED, SEAL_NOT_FOUND, SEAL_NO_IMAGE_FIELD, SEAL_ORDER_COLLISION, SEAL_PAUSED, SEAL_SCOPE_FORBIDDEN, SEAL_UNAVAILABLE Códigos multidocumento: consulte MultiDocumentErrorCode (41 códigos)."
           },
+          "reason": {
+            "$ref": "#/components/schemas/NotaryRefusalReason"
+          },
           "errors": {
             "type": "array",
             "description": "Todos los errores de validación cuando se notifican varios fallos a la vez. El error de nivel superior repite el primer elemento por compatibilidad con versiones anteriores.",
@@ -5613,7 +5654,7 @@
           },
           "expiration_hours": {
             "type": "integer",
-            "description": "Horas hasta la expiración"
+            "description": "Horas antes de que expire la solicitud; 0 significa que nunca expira."
           },
           "settings": {
             "$ref": "#/components/schemas/SigningRequestSettings"
@@ -5679,10 +5720,19 @@
                   "format": "email"
                 },
                 "designation": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "Un destinatario notario usa exactamente el valor en minúsculas `notary` (una variante con otra combinación de mayúsculas y minúsculas se rechaza con 400); necesita `notary_id`, debe ser el último participante con el orden de firma activado y se permite como máximo uno."
+                },
+                "notary_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Solo en la fila del notario: el id del notario de la lista de notarios de la empresa."
                 },
                 "order": {
                   "type": "integer"
+                },
+                "signing_url": {
+                  "$ref": "#/components/schemas/NotarySigningUrl"
                 }
               }
             }
@@ -5709,6 +5759,12 @@
               ]
             }
           },
+          "notary_status": {
+            "$ref": "#/components/schemas/NotaryStatus"
+          },
+          "notary_status_reason": {
+            "$ref": "#/components/schemas/NotaryStatusReason"
+          },
           "credits_remaining": {
             "type": "integer",
             "description": "Créditos de la empresa restantes después de la deducción"
@@ -5721,7 +5777,7 @@
             "description": "Advertencias opcionales no bloqueantes, incluidas propiedades de etiquetas de anclaje desconocidas durante la ventana de compatibilidad y advertencias de procesamiento de anclajes."
           }
         },
-        "description": "Solicitud de firma creada y enviada",
+        "description": "Solicitud de firma creada y enviada. `notary_status` y `notary_status_reason` solo están presentes cuando la solicitud tiene un destinatario notario.",
         "required": [
           "id",
           "name",
@@ -5884,7 +5940,7 @@
               },
               "expiration_hours": {
                 "type": "integer",
-                "description": "Horas hasta que expira la solicitud de firma"
+                "description": "Horas antes de que expire la solicitud; 0 significa que nunca expira."
               },
               "settings": {
                 "type": "object",
@@ -6247,6 +6303,82 @@
           "success",
           "status_code"
         ]
+      },
+      "SigningRequestNotaryFailedWebhookData": {
+        "type": "object",
+        "description": "El objeto `data` de una entrega del webhook `signing_request.notary.failed`. Se envía a los webhooks de toda la empresa y a los webhooks del espacio de trabajo de la solicitud. La parte de la solicitud que corresponde al notario falló y no se puede reanudar: es definitivo. Cancela la solicitud y envía una nueva; todos los firmantes vuelven a firmar.",
+        "required": [
+          "request_id",
+          "workspace_id",
+          "recipient_id",
+          "failed_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El ID de la solicitud de firma."
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El ID del espacio de trabajo de la solicitud de firma."
+          },
+          "recipient_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El ID del destinatario notario de la solicitud de firma."
+          },
+          "failed_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Cuándo falló la parte de la solicitud que corresponde al notario (UTC)."
+          }
+        }
+      },
+      "SigningRequestNotaryPausedWebhookData": {
+        "type": "object",
+        "description": "El objeto `data` de una entrega del webhook `signing_request.notary.paused`. Se envía a los webhooks de toda la empresa y a los webhooks del espacio de trabajo de la solicitud. La solicitud espera a su notario; una pausa puede terminar, y entonces la solicitud continúa donde se detuvo.",
+        "required": [
+          "request_id",
+          "workspace_id",
+          "recipient_id",
+          "paused_at",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El ID de la solicitud de firma."
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El ID del espacio de trabajo de la solicitud de firma."
+          },
+          "recipient_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El ID del destinatario notario de la solicitud de firma."
+          },
+          "paused_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Cuándo se pausó la solicitud (UTC)."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "notary_suspended",
+              "notary_not_ready",
+              "notary_account_replaced"
+            ],
+            "description": "Por qué está pausada la solicitud. `notary_suspended`: la empresa suspendió a este notario. `notary_not_ready`: este notario no puede notarizar en este momento (por ejemplo, la comisión o el certificado notarial no es válido actualmente). `notary_account_replaced`: se reemplazó la cuenta de este notario. Usa 'Reemplazar notario' para pasar la solicitud a su cuenta nueva."
+          }
+        }
       },
       "GenerateTemplateTokenResponse": {
         "type": "object",
@@ -7414,6 +7546,1083 @@
           "error": "The PDF is damaged: page 12 has no valid content. Repair or re-export the file, then upload it again.",
           "code": "MALFORMED_PDF"
         }
+      },
+      "NotaryLifecycleState": {
+        "type": "string",
+        "description": "El estado del ciclo de vida de un notario de la lista de notarios de la empresa.",
+        "enum": [
+          "invited",
+          "setting_up",
+          "active",
+          "suspended",
+          "removed"
+        ]
+      },
+      "NotaryCommission": {
+        "type": "object",
+        "nullable": true,
+        "description": "La comisión vigente del notario, leída de la cuenta del notario. Los cinco campos cambian a la vez cuando el notario la renueva. Ninguno es el valor que tenía cuando el notario aceptó a la empresa. Es null hasta que el notario acepta a la empresa y tiene una comisión.",
+        "required": [
+          "state",
+          "name",
+          "number",
+          "county",
+          "expires_on"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "description": "El estado que emitió la comisión."
+          },
+          "name": {
+            "type": "string",
+            "description": "El nombre que figura en la comisión del notario."
+          },
+          "number": {
+            "type": "string",
+            "description": "El número de comisión."
+          },
+          "county": {
+            "type": "string",
+            "description": "El condado de la comisión."
+          },
+          "expires_on": {
+            "type": "string",
+            "format": "date",
+            "description": "La fecha en que expira la comisión."
+          }
+        }
+      },
+      "NotaryRosterEntry": {
+        "type": "object",
+        "description": "Un notario de la lista de notarios de la empresa, visible para la clave de empresa.",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "lifecycle_state",
+          "invited_at",
+          "activated_at",
+          "suspended_at",
+          "accepted",
+          "fee_unpaid",
+          "commission",
+          "certificate_state",
+          "workspace_ids",
+          "available"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El identificador único del notario."
+          },
+          "name": {
+            "type": "string",
+            "description": "El nombre del notario."
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "La dirección de correo electrónico del notario."
+          },
+          "lifecycle_state": {
+            "$ref": "#/components/schemas/NotaryLifecycleState",
+            "description": "El estado actual del ciclo de vida del notario."
+          },
+          "invited_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Cuándo se invitó al notario."
+          },
+          "activated_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Cuándo se activó el notario, o null si aún no se ha activado."
+          },
+          "suspended_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Cuándo se suspendió al notario, o null si no está suspendido."
+          },
+          "accepted": {
+            "type": "boolean",
+            "description": "Si el notario ha aceptado a la empresa."
+          },
+          "fee_unpaid": {
+            "type": "boolean",
+            "description": "Si el notario tiene una tarifa mensual impagada."
+          },
+          "commission": {
+            "$ref": "#/components/schemas/NotaryCommission",
+            "description": "Los detalles de la comisión del notario."
+          },
+          "certificate_state": {
+            "type": "string",
+            "description": "El estado del certificado del notario.",
+            "enum": [
+              "active",
+              "none"
+            ]
+          },
+          "workspace_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Los ids de los espacios de trabajo a los que está asignado el notario."
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Si el notario está disponible para solicitudes de firma nuevas."
+          }
+        },
+        "example": {
+          "id": "00000000-0000-4000-8000-000000000201",
+          "name": "Nora Notary",
+          "email": "nora@example.com",
+          "lifecycle_state": "active",
+          "invited_at": "2026-11-02T09:15:00Z",
+          "activated_at": "2026-11-03T14:20:00Z",
+          "suspended_at": null,
+          "accepted": true,
+          "fee_unpaid": false,
+          "commission": {
+            "state": "TX",
+            "name": "Nora Notary",
+            "number": "13245768-9",
+            "county": "Travis",
+            "expires_on": "2029-05-31"
+          },
+          "certificate_state": "active",
+          "workspace_ids": [
+            "00000000-0000-4000-8000-000000000101"
+          ],
+          "available": true
+        }
+      },
+      "NotaryRosterWorkspaceEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Un notario visible para una clave de espacio de trabajo, con campos limitados.",
+        "required": [
+          "id",
+          "name",
+          "lifecycle_state",
+          "available"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El identificador único del notario."
+          },
+          "name": {
+            "type": "string",
+            "description": "El nombre del notario."
+          },
+          "lifecycle_state": {
+            "type": "string",
+            "description": "Siempre 'active' para los notarios visibles para un espacio de trabajo.",
+            "enum": [
+              "active"
+            ]
+          },
+          "available": {
+            "type": "boolean",
+            "description": "Siempre true para los notarios visibles para un espacio de trabajo.",
+            "enum": [
+              true
+            ]
+          }
+        }
+      },
+      "NotaryListResponse": {
+        "type": "object",
+        "description": "Una lista paginada de notarios de la lista de notarios de la empresa.",
+        "required": [
+          "notaries",
+          "cursor"
+        ],
+        "properties": {
+          "notaries": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/NotaryRosterEntry"
+                },
+                {
+                  "$ref": "#/components/schemas/NotaryRosterWorkspaceEntry"
+                }
+              ]
+            },
+            "description": "La lista de notarios. La clave de empresa ve NotaryRosterEntry; la clave de espacio de trabajo ve NotaryRosterWorkspaceEntry."
+          },
+          "cursor": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "El cursor de la página siguiente, o null si es la última página."
+          }
+        },
+        "example": {
+          "notaries": [
+            {
+              "id": "00000000-0000-4000-8000-000000000201",
+              "name": "Nora Notary",
+              "email": "nora@example.com",
+              "lifecycle_state": "active",
+              "invited_at": "2026-11-02T09:15:00Z",
+              "activated_at": "2026-11-03T14:20:00Z",
+              "suspended_at": null,
+              "accepted": true,
+              "fee_unpaid": false,
+              "commission": {
+                "state": "TX",
+                "name": "Nora Notary",
+                "number": "13245768-9",
+                "county": "Travis",
+                "expires_on": "2029-05-31"
+              },
+              "certificate_state": "active",
+              "workspace_ids": [
+                "00000000-0000-4000-8000-000000000101"
+              ],
+              "available": true
+            }
+          ],
+          "cursor": null
+        }
+      },
+      "NotaryResponse": {
+        "type": "object",
+        "description": "Un único notario de la lista de notarios de la empresa.",
+        "required": [
+          "notary"
+        ],
+        "properties": {
+          "notary": {
+            "$ref": "#/components/schemas/NotaryRosterEntry",
+            "description": "Los detalles del notario."
+          }
+        }
+      },
+      "NotaryCreated": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "La respuesta cuando una clave de empresa crea un notario nuevo. El notario está en el estado 'invited'.",
+        "required": [
+          "notary"
+        ],
+        "properties": {
+          "notary": {
+            "type": "object",
+            "description": "El notario recién creado.",
+            "required": [
+              "id",
+              "lifecycle_state"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "El identificador único del notario."
+              },
+              "lifecycle_state": {
+                "type": "string",
+                "description": "Siempre 'invited' para un notario recién creado.",
+                "enum": [
+                  "invited"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "NotaryAccepted": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "La respuesta cuando una clave de espacio de trabajo crea un notario o cuando una clave de empresa reenvía una invitación. No se devuelve ningún id, correo electrónico, estado del ciclo de vida ni dato de colisión, de modo que la respuesta es la misma tanto si el notario era nuevo, como si ya estaba en la lista o coincidía con la dirección de otra empresa.",
+        "required": [
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "description": "Siempre true cuando se acepta la solicitud.",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "example": {
+          "accepted": true
+        }
+      },
+      "NotaryCreateRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "El cuerpo de la solicitud para crear un notario nuevo en la lista de notarios de la empresa.",
+        "required": [
+          "name",
+          "email"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "El nombre del notario."
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "La dirección de correo electrónico del notario."
+          },
+          "commission_display": {
+            "type": "string",
+            "description": "Información opcional de visualización de la comisión."
+          }
+        }
+      },
+      "NotaryLifecycleUpdateRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "El cuerpo de la solicitud para actualizar el estado del ciclo de vida de un notario.",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "La acción del ciclo de vida que se debe realizar.",
+            "enum": [
+              "suspend",
+              "reactivate",
+              "remove"
+            ]
+          }
+        }
+      },
+      "NotaryLifecycleUpdateResponse": {
+        "type": "object",
+        "description": "La respuesta tras actualizar el estado del ciclo de vida de un notario.",
+        "required": [
+          "notary",
+          "changed"
+        ],
+        "properties": {
+          "notary": {
+            "type": "object",
+            "description": "El notario actualizado.",
+            "required": [
+              "id",
+              "lifecycle_state"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "El identificador único del notario."
+              },
+              "lifecycle_state": {
+                "$ref": "#/components/schemas/NotaryLifecycleState",
+                "description": "El nuevo estado del ciclo de vida del notario."
+              }
+            }
+          },
+          "changed": {
+            "type": "boolean",
+            "description": "Si cambió el estado del ciclo de vida."
+          }
+        },
+        "example": {
+          "notary": {
+            "id": "00000000-0000-4000-8000-000000000201",
+            "lifecycle_state": "suspended"
+          },
+          "changed": true
+        }
+      },
+      "WorkspaceNotaryAccess": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Configuración de acceso notarial a nivel de espacio de trabajo.",
+        "required": [
+          "workspace_id",
+          "notary_access"
+        ],
+        "properties": {
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El identificador único del espacio de trabajo."
+          },
+          "notary_access": {
+            "type": "string",
+            "description": "El nivel de acceso notarial del espacio de trabajo.",
+            "enum": [
+              "all",
+              "assigned"
+            ]
+          }
+        }
+      },
+      "CompanyNotarySettings": {
+        "type": "object",
+        "description": "Configuración notarial de toda la empresa, visible para la clave de empresa.",
+        "required": [
+          "enabled",
+          "notary_add_scope",
+          "selected_workspace_ids",
+          "top_origins",
+          "workspace_notary_access"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Si la firma notarial está habilitada para la empresa."
+          },
+          "notary_add_scope": {
+            "type": "string",
+            "description": "El alcance para añadir notarios.",
+            "enum": [
+              "company_key",
+              "all_workspaces",
+              "selected_workspaces"
+            ]
+          },
+          "selected_workspace_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Los ids de los espacios de trabajo donde se pueden añadir notarios, si el alcance es 'selected_workspaces'."
+          },
+          "top_origins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Los orígenes de nivel superior permitidos para la firma notarial."
+          },
+          "workspace_notary_access": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceNotaryAccess"
+            },
+            "description": "Configuración de acceso notarial por espacio de trabajo."
+          }
+        },
+        "example": {
+          "enabled": true,
+          "notary_add_scope": "all_workspaces",
+          "selected_workspace_ids": [],
+          "top_origins": [
+            "https://app.firma.dev"
+          ],
+          "workspace_notary_access": [
+            {
+              "workspace_id": "00000000-0000-4000-8000-000000000101",
+              "notary_access": "all"
+            }
+          ]
+        }
+      },
+      "WorkspaceNotarySettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Configuración notarial a nivel de espacio de trabajo, visible para una clave de espacio de trabajo.",
+        "required": [
+          "enabled",
+          "can_add_notaries",
+          "top_origins_sha256",
+          "notary_access"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Si la firma notarial de la empresa está activada. Es la configuración de la empresa; no hay un interruptor aparte por espacio de trabajo."
+          },
+          "can_add_notaries": {
+            "type": "boolean",
+            "description": "Si este espacio de trabajo puede añadir notarios."
+          },
+          "top_origins_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "SHA-256 en hexadecimal (minúsculas) de los orígenes de nivel superior permitidos de la empresa, con esta forma exacta: los orígenes ordenados, cada uno escrito como una cadena JSON, unidos por una coma y un espacio, dentro de corchetes (por ejemplo [\"https://a.example\", \"https://b.example\"]). Una lista vacía genera el hash de los dos caracteres []."
+          },
+          "notary_access": {
+            "type": "string",
+            "description": "El nivel de acceso notarial de este espacio de trabajo.",
+            "enum": [
+              "all",
+              "assigned"
+            ]
+          }
+        },
+        "example": {
+          "enabled": true,
+          "can_add_notaries": false,
+          "top_origins_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "notary_access": "assigned"
+        }
+      },
+      "CompanyNotarySettingsUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "El cuerpo de la solicitud para actualizar la configuración notarial de la empresa.",
+        "required": [
+          "notary_add_scope",
+          "selected_workspace_ids",
+          "top_origins",
+          "workspace_notary_access"
+        ],
+        "properties": {
+          "notary_add_scope": {
+            "type": "string",
+            "description": "El alcance para añadir notarios.",
+            "enum": [
+              "company_key",
+              "all_workspaces",
+              "selected_workspaces"
+            ]
+          },
+          "selected_workspace_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Los ids de los espacios de trabajo donde se pueden añadir notarios, si el alcance es 'selected_workspaces'."
+          },
+          "top_origins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Los orígenes de nivel superior permitidos para la firma notarial."
+          },
+          "workspace_notary_access": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceNotaryAccess"
+            },
+            "description": "Configuración de acceso notarial por espacio de trabajo."
+          }
+        }
+      },
+      "CompanyNotarySettingsUpdateResponse": {
+        "type": "object",
+        "description": "La respuesta tras actualizar la configuración notarial de la empresa. Contiene las cuatro claves actualizadas, sin 'enabled' y sin 'changed'.",
+        "required": [
+          "notary_add_scope",
+          "selected_workspace_ids",
+          "top_origins",
+          "workspace_notary_access"
+        ],
+        "properties": {
+          "notary_add_scope": {
+            "type": "string",
+            "description": "El alcance para añadir notarios.",
+            "enum": [
+              "company_key",
+              "all_workspaces",
+              "selected_workspaces"
+            ]
+          },
+          "selected_workspace_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Los ids de los espacios de trabajo donde se pueden añadir notarios."
+          },
+          "top_origins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Los orígenes de nivel superior permitidos para la firma notarial."
+          },
+          "workspace_notary_access": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceNotaryAccess"
+            },
+            "description": "La configuración de acceso notarial por espacio de trabajo."
+          }
+        },
+        "example": {
+          "notary_add_scope": "selected_workspaces",
+          "selected_workspace_ids": [
+            "00000000-0000-4000-8000-000000000101"
+          ],
+          "top_origins": [
+            "https://app.firma.dev"
+          ],
+          "workspace_notary_access": [
+            {
+              "workspace_id": "00000000-0000-4000-8000-000000000101",
+              "notary_access": "assigned"
+            }
+          ]
+        }
+      },
+      "WorkspaceNotaryAssignment": {
+        "type": "object",
+        "description": "Una asignación de un notario a un espacio de trabajo.",
+        "required": [
+          "notary_id",
+          "workspace_id",
+          "assigned"
+        ],
+        "properties": {
+          "notary_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El identificador único del notario."
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El identificador único del espacio de trabajo."
+          },
+          "assigned": {
+            "type": "boolean",
+            "description": "Si el notario está asignado al espacio de trabajo."
+          }
+        }
+      },
+      "ReplaceNotaryRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "El cuerpo de la solicitud para reemplazar al notario de una solicitud de firma.",
+        "required": [
+          "notary_id",
+          "idempotency_key"
+        ],
+        "properties": {
+          "notary_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El id del notario nuevo de la lista de notarios de la empresa."
+          },
+          "idempotency_key": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Una clave de idempotencia, de 1 a 128 caracteres ASCII visibles, que se reproduce durante 24 horas."
+          }
+        }
+      },
+      "ReplaceNotaryResponse": {
+        "type": "object",
+        "description": "La respuesta tras reemplazar al notario de una solicitud de firma.",
+        "required": [
+          "signing_request_id",
+          "old_recipient_id",
+          "new_recipient",
+          "reassigned_field_ids",
+          "notary_status"
+        ],
+        "properties": {
+          "signing_request_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El identificador único de la solicitud de firma."
+          },
+          "old_recipient_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El identificador único del destinatario notario anterior."
+          },
+          "new_recipient": {
+            "type": "object",
+            "description": "El destinatario notario nuevo.",
+            "required": [
+              "id",
+              "designation",
+              "notary_id",
+              "order"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "El identificador único del destinatario nuevo."
+              },
+              "designation": {
+                "type": "string",
+                "description": "Siempre 'notary' para un destinatario notario.",
+                "enum": [
+                  "notary"
+                ]
+              },
+              "notary_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "El identificador único del notario en la lista de notarios de la empresa."
+              },
+              "order": {
+                "type": "integer",
+                "description": "La posición del notario en el orden de firma."
+              }
+            }
+          },
+          "reassigned_field_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Los ids de los campos reasignados al notario nuevo."
+          },
+          "notary_status": {
+            "$ref": "#/components/schemas/NotaryStatus",
+            "description": "El estado notarial después del reemplazo."
+          }
+        },
+        "example": {
+          "signing_request_id": "00000000-0000-4000-8000-000000000301",
+          "old_recipient_id": "00000000-0000-4000-8000-000000000311",
+          "new_recipient": {
+            "id": "00000000-0000-4000-8000-000000000312",
+            "designation": "notary",
+            "notary_id": "00000000-0000-4000-8000-000000000201",
+            "order": 2
+          },
+          "reassigned_field_ids": [],
+          "notary_status": "awaiting_notary"
+        }
+      },
+      "NotaryStatus": {
+        "type": "string",
+        "description": "El estado notarial de una solicitud de firma, derivado por notary_status_for_request, la única implementación de su precedencia; ni la API ni el servidor MCP lo vuelven a derivar. Se comprueban doce condiciones en orden y gana la primera que coincide: 1. replaced: una lectura a través del enlace de firma del notario anterior después de que la solicitud pasó a otro notario (un GET de la API nunca usa ese enlace, por lo que nunca devuelve replaced); 2. failed: la notarización falló; 3. notarized: el notario firmó y todos los documentos finales sellados están listos; 4. signing: el notario empezó a firmar un documento; 5. signing: el notario firmó y la vinculación de los documentos finales sellados está pendiente; 6. cancelled: la solicitud se canceló; 7. declined: la solicitud se rechazó o el notario la rechazó; 8. expired: la solicitud se envió, no ha terminado y su tiempo de expiración ha pasado; 9. paused: el paso del notario está en pausa (consulta notary_status_reason); 10. signing: el notario autorizó la firma, o hay un trabajo de firma en cola o en ejecución; 11. awaiting_signers: un firmante o aprobador anterior no ha terminado, o un sello de organización anterior no se ha aplicado; 12. awaiting_notary: en cualquier otro caso. El `status` de la solicitud se deriva de forma independiente.",
+        "enum": [
+          "awaiting_signers",
+          "awaiting_notary",
+          "signing",
+          "notarized",
+          "failed",
+          "paused",
+          "cancelled",
+          "declined",
+          "expired",
+          "replaced"
+        ]
+      },
+      "NotaryStatusReason": {
+        "type": "string",
+        "nullable": true,
+        "description": "El motivo por el que está en pausa el paso del notario de una solicitud. Es null salvo que notary_status sea paused. notary_suspended: la empresa suspendió a este notario en su lista de notarios. notary_not_ready: la comisión, el certificado o la confirmación de identidad del notario requiere atención antes de que pueda firmar. notary_account_replaced: se reemplazó la cuenta de este notario. Usa 'Reemplazar notario' para pasar la solicitud a su cuenta nueva.",
+        "enum": [
+          "notary_suspended",
+          "notary_not_ready",
+          "notary_account_replaced",
+          null
+        ]
+      },
+      "SigningRequestNotaryStatusFields": {
+        "type": "object",
+        "description": "Campos de estado notarial presentes solo en una solicitud con un destinatario notario y ausentes en caso contrario.",
+        "properties": {
+          "notary_status": {
+            "$ref": "#/components/schemas/NotaryStatus",
+            "description": "El estado notarial actual de la solicitud."
+          },
+          "notary_status_reason": {
+            "$ref": "#/components/schemas/NotaryStatusReason",
+            "description": "El motivo por el que el estado notarial es paused, si está en pausa."
+          }
+        }
+      },
+      "NotarySigningUrl": {
+        "type": "string",
+        "format": "uri",
+        "pattern": "^https://notary\\.firma\\.dev/notary/sign/[^/?#]+$",
+        "example": "https://notary.firma.dev/notary/sign/abc%2F123%3Fx",
+        "description": "La URL de firma notarial dedicada. Solo la incluye una fila de notario. Nunca es el origen de firma principal."
+      },
+      "NotaryRecipientIdFields": {
+        "type": "object",
+        "description": "El campo notary_id presente solo en la fila de un destinatario notario. Debe estar ausente para Signer, Approver y CC. Obligatorio cuando designation es `notary`.",
+        "properties": {
+          "notary_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Obligatorio cuando designation es `notary`: el id de un notario de la lista de notarios de la empresa. Debe estar ausente para Signer, Approver y CC."
+          }
+        }
+      },
+      "SigningRequestNotaryUserFields": {
+        "type": "object",
+        "description": "Campos específicos del notario presentes solo en un destinatario notario en las respuestas de solicitudes de firma.",
+        "properties": {
+          "signing_url": {
+            "$ref": "#/components/schemas/NotarySigningUrl"
+          }
+        }
+      },
+      "NotaryErrorCode": {
+        "type": "string",
+        "description": "Códigos de error de las operaciones notariales. NOTARY_NOT_ENABLED (403): La firma notarial no está disponible. NOTARY_NOT_FOUND (404): No hemos podido encontrar este elemento. NOTARY_ADD_NOT_ALLOWED (403): Un notario solo se puede añadir a nivel de empresa. NOTARY_ALREADY_ON_ROSTER (409): Este notario ya está en la lista de notarios de la empresa. NOTARY_INVALID_STATE (409): Esta acción no es posible en este momento. IDEMPOTENCY_KEY_REUSED (409): Esta solicitud repite una operación anterior con información diferente. NOTARY_COMPANY_ACCEPTANCE_REQUIRED (409): Este notario no ha aceptado a esta empresa. NOTARY_NOT_ACTIVE (409): Este notario no ha terminado la configuración o está suspendido. NOTARY_PARTICIPANT_CONFLICT (409): El notario también figura como otro participante. NOTARY_CERTIFICATE_INVALID (409): Este certificado no se puede usar. NOTARY_CERTIFICATE_UNSUPPORTED (422): Este tipo de certificado no es compatible. NOTARY_COMMISSION_INVALID (409): La comisión del notario no se puede usar. NOTARY_ATTESTATION_REQUIRED (409): Se requiere la confirmación de USVN. NOTARY_DATA_RESIDENCY_UNAVAILABLE (422): La firma notarial no está disponible para esta jurisdicción. NOTARY_TEST_CERT_REQUIRED (409): Se requiere un certificado de prueba que coincida. NOTARY_FEE_UNPAID (402): La tarifa mensual de este notario está impagada. NOTARY_REQUIRES_SIGNING_ORDER (400): Esta solicitud debe usar el orden de firma. NOTARY_MUST_BE_LAST (400): El notario debe ser el último participante. NOTARY_LIMIT_EXCEEDED (400): Esta solicitud tiene demasiados notarios. NOTARY_FIELDS_INVALID (400): Esta solicitud necesita cada uno de los seis campos del notario exactamente una vez. SIGNING_ORDER_LOCKED_NOTARY (409): El notario de esta solicitud no se puede cambiar aquí. NOTARY_NOT_YOUR_TURN (409): Los firmantes aún no han terminado. NOTARY_CONTENT_CHANGED (409): El documento cambió mientras lo revisabas. NOTARY_APPROVAL_EXPIRED (409): El tiempo de revisión de 10 minutos terminó. NOTARY_APPROVAL_INVALID (401): No hemos podido confirmar tu clave de acceso notarial. NOTARY_PASSKEY_REQUIRED (401): Se requiere una comprobación reciente de la clave de acceso notarial. NOTARY_RECOVERY_COOLDOWN (423): Tu nueva clave de acceso aún no se puede usar. NOTARY_AUTHORIZATION_EXISTS (409): El notario ya ha empezado con esta solicitud. NOTARY_SIGNATURE_VERIFICATION_FAILED (409): La notarización falló y no se puede reintentar. NOTARIZATION_IN_PROGRESS (409): La notarización está en curso. NOTARY_REPLACED (410): Esta solicitud se entregó a otro notario. NOTARY_KEY_UNAVAILABLE (503): Un servicio de seguridad de Firma.dev no está accesible. NOTARY_VALIDATION_UNAVAILABLE (503): Un servicio de seguridad de Firma.dev no está accesible. NOTARY_REGISTRY_UNAVAILABLE (503): Un servicio de seguridad de Firma.dev no está accesible. NOTARIZATION_PENDING (409): El documento notarizado se está terminando. Los rechazos NOTARY_NOT_ENABLED, NOTARY_NOT_ACTIVE, NOTARY_INVALID_STATE y NOTARY_NOT_FOUND también pueden incluir un motivo (consulta NotaryRefusalReason).",
+        "enum": [
+          "NOTARY_NOT_ENABLED",
+          "NOTARY_NOT_FOUND",
+          "NOTARY_ADD_NOT_ALLOWED",
+          "NOTARY_ALREADY_ON_ROSTER",
+          "NOTARY_INVALID_STATE",
+          "IDEMPOTENCY_KEY_REUSED",
+          "NOTARY_COMPANY_ACCEPTANCE_REQUIRED",
+          "NOTARY_NOT_ACTIVE",
+          "NOTARY_PARTICIPANT_CONFLICT",
+          "NOTARY_CERTIFICATE_INVALID",
+          "NOTARY_CERTIFICATE_UNSUPPORTED",
+          "NOTARY_COMMISSION_INVALID",
+          "NOTARY_ATTESTATION_REQUIRED",
+          "NOTARY_DATA_RESIDENCY_UNAVAILABLE",
+          "NOTARY_TEST_CERT_REQUIRED",
+          "NOTARY_FEE_UNPAID",
+          "NOTARY_REQUIRES_SIGNING_ORDER",
+          "NOTARY_MUST_BE_LAST",
+          "NOTARY_LIMIT_EXCEEDED",
+          "NOTARY_FIELDS_INVALID",
+          "SIGNING_ORDER_LOCKED_NOTARY",
+          "NOTARY_NOT_YOUR_TURN",
+          "NOTARY_CONTENT_CHANGED",
+          "NOTARY_APPROVAL_EXPIRED",
+          "NOTARY_APPROVAL_INVALID",
+          "NOTARY_PASSKEY_REQUIRED",
+          "NOTARY_RECOVERY_COOLDOWN",
+          "NOTARY_AUTHORIZATION_EXISTS",
+          "NOTARY_SIGNATURE_VERIFICATION_FAILED",
+          "NOTARIZATION_IN_PROGRESS",
+          "NOTARY_REPLACED",
+          "NOTARY_KEY_UNAVAILABLE",
+          "NOTARY_VALIDATION_UNAVAILABLE",
+          "NOTARY_REGISTRY_UNAVAILABLE",
+          "NOTARIZATION_PENDING"
+        ]
+      },
+      "NotaryRefusalReason": {
+        "type": "string",
+        "description": "Presente solo en algunos rechazos notariales: una causa legible por máquina enviada junto a `code`. `code` y el estado HTTP nunca cambian con ella; decide primero según `code`. paused_by_firma (403 NOTARY_NOT_ENABLED): Firma.dev ha pausado la firma notarial. not_set_up (409 NOTARY_NOT_ACTIVE): el notario no ha terminado de configurar su cuenta de notario de Firma.dev. suspended (409 NOTARY_NOT_ACTIVE): el notario está suspendido en la lista de notarios de la empresa. request_not_sent (409 NOTARY_INVALID_STATE): la solicitud aún no se ha enviado, por lo que no se puede reemplazar a su notario. same_notary (409 NOTARY_INVALID_STATE): este notario ya es el notario de la solicitud. not_suspended (409 NOTARY_INVALID_STATE): el notario no está suspendido, por lo que no hay nada que reactivar. not_assigned_to_workspace (404 NOTARY_NOT_FOUND): el notario no está asignado al espacio de trabajo de la solicitud. En versiones posteriores se pueden añadir valores nuevos.",
+        "enum": [
+          "paused_by_firma",
+          "not_set_up",
+          "suspended",
+          "request_not_sent",
+          "same_notary",
+          "not_suspended",
+          "not_assigned_to_workspace"
+        ]
+      },
+      "NotaryError": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Error"
+          },
+          {
+            "type": "object",
+            "required": [
+              "error",
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/NotaryErrorCode"
+              }
+            }
+          }
+        ],
+        "description": "Una respuesta de error de las operaciones notariales. Contiene un mensaje de error y un código del catálogo de errores notariales."
+      },
+      "NotaryArtifactDownloadResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "La respuesta para la descarga de un artefacto notarizado. sha256 es el SHA-256 de exactamente los bytes a los que apunta download_url. rendered_sha256 (el PDF que revisó el notario) y notary_revision_sha256 son internos y nunca se devuelven.",
+        "required": [
+          "artifact",
+          "download_url",
+          "sha256",
+          "hash_name",
+          "generated_at",
+          "expires_at"
+        ],
+        "properties": {
+          "artifact": {
+            "type": "string",
+            "description": "El tipo de artefacto que se descarga.",
+            "enum": [
+              "merged_package",
+              "notarized_instrument"
+            ]
+          },
+          "download_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "La URL para descargar el artefacto."
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "El hash SHA-256 de los bytes del artefacto."
+          },
+          "hash_name": {
+            "type": "string",
+            "description": "El nombre del hash.",
+            "enum": [
+              "final_sealed_sha256"
+            ]
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Cuándo se generó el artefacto, o null si aún no se ha generado."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Cuándo expira la URL de descarga."
+          }
+        }
+      },
+      "NotaryActivatedWebhookData": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Payload del webhook que se envía cuando se activa un notario. Se envía solo a los webhooks de toda la empresa, nunca al webhook de un espacio de trabajo. No existe ningún evento de comisión.",
+        "required": [
+          "company_id",
+          "roster_id",
+          "status",
+          "fee_status",
+          "expires_on"
+        ],
+        "properties": {
+          "company_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El identificador único de la empresa."
+          },
+          "roster_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El identificador único de la entrada del notario en la lista de notarios."
+          },
+          "status": {
+            "type": "string",
+            "description": "El estado del ciclo de vida del notario."
+          },
+          "fee_status": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "none",
+              "paid",
+              "unpaid",
+              "waived",
+              null
+            ],
+            "description": "El estado de la tarifa mensual del notario, o null cuando no hay ninguno registrado."
+          },
+          "expires_on": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "La fecha en que expira la comisión del notario, o null cuando no hay ninguna fecha de comisión registrada."
+          }
+        }
+      },
+      "NotaryCertificateExpiringWebhookData": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Payload del webhook que se envía cuando el certificado de un notario está por expirar. Se envía solo a los webhooks de toda la empresa, nunca al webhook de un espacio de trabajo. No existe ningún evento de comisión.",
+        "required": [
+          "company_id",
+          "roster_id",
+          "days_remaining"
+        ],
+        "properties": {
+          "company_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El identificador único de la empresa."
+          },
+          "roster_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El identificador único de la entrada del notario en la lista de notarios."
+          },
+          "days_remaining": {
+            "type": "integer",
+            "description": "El número de días que faltan para que expire el certificado."
+          }
+        }
+      },
+      "NotaryCertificateExpiredWebhookData": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Payload del webhook que se envía cuando el certificado de un notario ha expirado. Se envía solo a los webhooks de toda la empresa, nunca al webhook de un espacio de trabajo. No existe ningún evento de comisión.",
+        "required": [
+          "company_id",
+          "roster_id"
+        ],
+        "properties": {
+          "company_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El identificador único de la empresa."
+          },
+          "roster_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El identificador único de la entrada del notario en la lista de notarios."
+          }
+        }
+      },
+      "SigningRequestNotarySignedWebhookData": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Payload del webhook que se envía una sola vez, después de vincular los documentos finales sellados, a los webhooks de toda la empresa y a los webhooks del espacio de trabajo de la solicitud. final_sealed_sha256 es el hash sellado final del primer documento (posición 0) de una solicitud con varios documentos. safe_fingerprint es la huella segura del certificado (una cadena), nunca su número de serie.",
+        "required": [
+          "request_id",
+          "workspace_id",
+          "recipient_id",
+          "safe_fingerprint",
+          "final_sealed_sha256"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El identificador único de la solicitud de firma."
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El identificador único del espacio de trabajo."
+          },
+          "recipient_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "El identificador único del destinatario notario."
+          },
+          "safe_fingerprint": {
+            "type": "string",
+            "description": "La huella segura del certificado."
+          },
+          "final_sealed_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "El hash sellado final del primer documento (posición 0) de una solicitud con varios documentos."
+          }
+        }
       }
     }
   },
@@ -7467,8 +8676,8 @@
                   "website": "https://acme.com",
                   "icon_url": "https://acme.com/logo.png",
                   "credits": 1000,
-                  "created_date": "2024-01-15T10:30:00Z",
-                  "updated_date": "2024-03-20T14:25:00Z"
+                  "created_date": "2024-01-15T10:30:00.482913+00:00",
+                  "updated_date": "2024-03-20T14:25:07.318+00:00"
                 }
               }
             }
@@ -7859,7 +9068,8 @@
                   "default_expiration_hours": {
                     "type": "integer",
                     "minimum": 1,
-                    "description": "Expiración predeterminada de la solicitud de firma en horas"
+                    "maximum": 8760,
+                    "description": "Horas predeterminadas antes de que expire una solicitud nueva, de 1 a 8760 (365 días)."
                   },
                   "require_terms_acceptance": {
                     "type": "boolean",
@@ -8091,8 +9301,8 @@
                       "verification_status": 2,
                       "domain_status": 1,
                       "is_primary": true,
-                      "date_created": "2024-01-15T10:30:00Z",
-                      "date_changed": "2024-01-16T14:00:00Z"
+                      "date_created": "2024-01-15T10:30:00.527152+00:00",
+                      "date_changed": "2024-01-16T14:00:12.904371+00:00"
                     }
                   ],
                   "workspace_id": "456e4567-e89b-12d3-a456-426614174000"
@@ -8181,8 +9391,8 @@
                     "domain_status": 0,
                     "is_primary": false,
                     "verification_token": "firma-verify=abc123xyz",
-                    "date_created": "2024-01-15T10:30:00Z",
-                    "date_changed": "2024-01-15T10:30:00Z"
+                    "date_created": "2024-01-15T10:30:00.527152+00:00",
+                    "date_changed": "2024-01-15T10:30:00.527152+00:00"
                   },
                   "verification_instructions": {
                     "record_type": "TXT",
@@ -8906,16 +10116,16 @@
                       "name": "Sales Workspace",
                       "protected": false,
                       "api_key": "fk_a1b2c3d4e5f6g7h8i9j0",
-                      "created_date": "2024-01-20T09:00:00Z",
-                      "updated_date": "2024-01-20T09:00:00Z"
+                      "created_date": "2024-01-20T09:00:00.198295+00:00",
+                      "updated_date": "2024-01-20T09:00:00.198295+00:00"
                     },
                     {
                       "id": "456e4567-e89b-12d3-a456-426614174000",
                       "name": "Default Workspace",
                       "protected": true,
                       "api_key": "fk_z9y8x7w6v5u4t3s2r1q0",
-                      "created_date": "2024-01-15T10:30:00Z",
-                      "updated_date": "2024-01-15T10:30:00Z"
+                      "created_date": "2024-01-15T10:30:00.482913+00:00",
+                      "updated_date": "2024-01-15T10:30:00.482913+00:00"
                     }
                   ],
                   "pagination": {
@@ -9050,8 +10260,8 @@
                   "name": "Marketing Workspace",
                   "protected": false,
                   "api_key": "fk_m1n2o3p4q5r6s7t8u9v0",
-                  "created_date": "2024-01-25T14:00:00Z",
-                  "updated_date": "2024-01-25T14:00:00Z"
+                  "created_date": "2024-01-25T14:00:00.731846+00:00",
+                  "updated_date": "2024-01-25T14:00:00.731846+00:00"
                 }
               }
             }
@@ -9133,8 +10343,8 @@
                   "name": "Sales Workspace",
                   "protected": false,
                   "api_key": "fk_a1b2c3d4e5f6g7h8i9j0",
-                  "created_date": "2024-01-20T09:00:00Z",
-                  "updated_date": "2024-01-20T09:00:00Z",
+                  "created_date": "2024-01-20T09:00:00.198295+00:00",
+                  "updated_date": "2024-01-20T09:00:00.198295+00:00",
                   "webhook_enabled": false,
                   "webhook_secret": null,
                   "webhook_secret_rotated_at": null,
@@ -9469,14 +10679,14 @@
                 "example": {
                   "new_key": {
                     "api_key": "firma_live_abc123xyz...",
-                    "created_at": "2024-12-17T10:30:00Z"
+                    "created_at": "2024-12-17T10:30:00.264519+00:00"
                   },
                   "key_type": "live",
                   "expiring_keys": [
                     {
                       "id": "old-key-uuid",
                       "api_key": "firma_old456...",
-                      "expires_at": "2024-12-18T10:30:00Z"
+                      "expires_at": "2024-12-18T10:30:00.120Z"
                     }
                   ],
                   "workspace_id": "123e4567-e89b-12d3-a456-426614174000"
@@ -9598,8 +10808,8 @@
                     {
                       "id": "old-key-uuid",
                       "api_key": "firma_old456...",
-                      "original_expires_at": "2024-12-18T10:30:00Z",
-                      "expired_at": "2024-12-17T10:30:00Z"
+                      "original_expires_at": "2024-12-18T10:30:00.12+00:00",
+                      "expired_at": "2024-12-17T10:30:00.847Z"
                     }
                   ],
                   "workspace_id": "123e4567-e89b-12d3-a456-426614174000"
@@ -9816,7 +11026,9 @@
                   },
                   "expiration_hours": {
                     "type": "integer",
-                    "description": "Horas hasta que expire la solicitud de firma",
+                    "minimum": 0,
+                    "maximum": 8760,
+                    "description": "Horas antes de que expire la solicitud, de 0 a 8760 (365 días); 0 significa que nunca expira. Las solicitudes de firma creadas a partir de esta plantilla usan este valor.",
                     "default": 168,
                     "example": 168
                   },
@@ -10036,7 +11248,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TemplateDetail"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/TemplateDetail"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "recipients": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/NotaryRecipientIdFields"
+                          }
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -10114,8 +11341,9 @@
                       },
                       "expiration_hours": {
                         "type": "integer",
-                        "minimum": 1,
-                        "description": "Horas hasta la expiración"
+                        "minimum": 0,
+                        "maximum": 8760,
+                        "description": "Horas antes de que expire la solicitud, de 0 a 8760 (365 días); 0 significa que nunca expira."
                       },
                       "settings": {
                         "type": "object",
@@ -10204,12 +11432,20 @@
                             "enum": [
                               "Signer",
                               "Approver",
-                              "CC"
-                            ]
+                              "CC",
+                              "notary"
+                            ],
+                            "description": "Un destinatario notario usa exactamente el valor en minúsculas `notary` (una variante con otra combinación de mayúsculas y minúsculas se rechaza con 400); necesita `notary_id`, debe ser el último participante con el orden de firma activado y se permite como máximo uno."
+                          },
+                          "notary_id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "Obligatorio cuando designation es `notary`: el id de un notario de la lista de notarios de la empresa. Debe estar ausente para Signer, Approver y CC. El nombre y la dirección de correo electrónico del notario se toman de la lista de notarios."
                           },
                           "order": {
                             "type": "integer",
-                            "minimum": 1
+                            "minimum": 1,
+                            "description": "Un notario necesita order, un número entero de 1 o más, posterior al de todos los demás participantes."
                           },
                           "phone_number": {
                             "type": "string"
@@ -10260,6 +11496,7 @@
                               "text",
                               "signature",
                               "date",
+                              "signing_date",
                               "checkbox",
                               "initial",
                               "initials",
@@ -10274,7 +11511,20 @@
                               "approval_checkmark",
                               "approval_date"
                             ],
-                            "description": "Tipo de campo. Acepta 'initial' o 'initials', 'textarea' o 'text_area'. Requerido para campos nuevos. Los campos url son de solo lectura automáticamente. Los campos file permiten a los firmantes subir archivos adjuntos (imágenes/PDF). Los campos stamp muestran una imagen preconfigurada."
+                            "description": "Tipo de campo. Acepta 'initial' o 'initials', 'textarea' o 'text_area'. Requerido para campos nuevos. Los campos url son de solo lectura automáticamente. Los campos file permiten a los firmantes subir archivos adjuntos (imágenes/PDF). Los campos stamp muestran una imagen preconfigurada. `signing_date` es solo para campos de un Signer o de un notario; en un notario se almacena como un `date` de solo lectura cuyo valor predeterminado es la fecha de firma. `approval_signature`, `approval_checkmark`, `approval_date` y `file` se rechazan para un notario, y un campo de notario no puede pertenecer a un sello."
+                          },
+                          "notary_value": {
+                            "type": "string",
+                            "nullable": true,
+                            "enum": [
+                              "commissioned_name",
+                              "commission_number",
+                              "commission_county",
+                              "commission_expiry",
+                              "notarial_date",
+                              null
+                            ],
+                            "description": "Solo para un campo `text` propiedad del notario: el servidor lo rellena con el nombre que figura en la comisión del notario, el número de comisión, el condado de la comisión, la expiración de la comisión o la fecha notarial. El servidor lo almacena como `format_rules.notaryValue`, hace que el campo sea de solo lectura y proporciona el valor; enviar tú mismo `format_rules.notaryValue`, o un valor (`value`, `final_value`, `read_only_value`, `date_default`, `prefilled_data`) para ese campo, se rechaza con 400 VALIDATION_ERROR. Las solicitudes sin notario no cambian. En PATCH, null elimina el marcador y omitir la clave lo conserva."
                           },
                           "x": {
                             "type": "number",
@@ -10335,7 +11585,7 @@
                           },
                           "default_to_signing_date": {
                             "type": "boolean",
-                            "description": "Para campos de fecha, usar la fecha de firma como valor predeterminado"
+                            "description": "Para campos de fecha, usar la fecha de firma como valor predeterminado; para un notario, una fecha automática escrita por una etiqueta de anclaje también debe enviar `read_only: true`, o la solicitud se rechaza con 400 VALIDATION_ERROR."
                           },
                           "read_only": {
                             "type": "boolean",
@@ -10681,7 +11931,9 @@
                       },
                       "expiration_hours": {
                         "type": "integer",
-                        "minimum": 1
+                        "minimum": 0,
+                        "maximum": 8760,
+                        "description": "Horas antes de que expire la solicitud, de 0 a 8760 (365 días); 0 significa que nunca expira."
                       },
                       "settings": {
                         "type": "object",
@@ -10764,12 +12016,20 @@
                           "enum": [
                             "Signer",
                             "Approver",
-                            "CC"
-                          ]
+                            "CC",
+                            "notary"
+                          ],
+                          "description": "Un destinatario notario usa exactamente el valor en minúsculas `notary` (una variante con otra combinación de mayúsculas y minúsculas se rechaza con 400); necesita `notary_id`, debe ser el último participante con el orden de firma activado y se permite como máximo uno."
+                        },
+                        "notary_id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "description": "Obligatorio cuando designation es `notary`: el id de un notario de la lista de notarios de la empresa. Debe estar ausente para Signer, Approver y CC. El nombre y la dirección de correo electrónico del notario se toman de la lista de notarios."
                         },
                         "order": {
                           "type": "integer",
-                          "minimum": 1
+                          "minimum": 1,
+                          "description": "Un notario necesita order, un número entero de 1 o más, posterior al de todos los demás participantes."
                         },
                         "phone_number": {
                           "type": "string"
@@ -10858,12 +12118,25 @@
                             "signature",
                             "text",
                             "date",
+                            "signing_date",
                             "checkbox",
                             "dropdown",
                             "approval_signature",
                             "approval_checkmark",
                             "approval_date"
-                          ]
+                          ],
+                          "description": "`signing_date` es solo para campos de un Signer o de un notario; en un notario se almacena como un `date` de solo lectura cuyo valor predeterminado es la fecha de firma. `approval_signature`, `approval_checkmark`, `approval_date` y `file` se rechazan para un notario, y un campo de notario no puede pertenecer a un sello."
+                        },
+                        "notary_value": {
+                          "type": "string",
+                          "enum": [
+                            "commissioned_name",
+                            "commission_number",
+                            "commission_county",
+                            "commission_expiry",
+                            "notarial_date"
+                          ],
+                          "description": "Solo para un campo `text` propiedad del notario: el servidor lo rellena con el nombre que figura en la comisión del notario, el número de comisión, el condado de la comisión, la expiración de la comisión o la fecha notarial. El servidor lo almacena como `format_rules.notaryValue`, hace que el campo sea de solo lectura y proporciona el valor; enviar tú mismo `format_rules.notaryValue`, o un valor (`value`, `final_value`, `read_only_value`, `date_default`, `prefilled_data`) para ese campo, se rechaza con 400 VALIDATION_ERROR. Las solicitudes sin notario no cambian."
                         },
                         "x": {
                           "type": "number",
@@ -10908,7 +12181,7 @@
                         },
                         "default_to_signing_date": {
                           "type": "boolean",
-                          "description": "Para campos de fecha"
+                          "description": "Para campos de fecha; para un notario, una fecha automática escrita por una etiqueta de anclaje también debe enviar `read_only: true`, o la solicitud se rechaza con 400 VALIDATION_ERROR."
                         },
                         "multi_group_id": {
                           "type": "string",
@@ -11214,7 +12487,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TemplateUserListResponse"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/TemplateUserListResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "results": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/NotaryRecipientIdFields"
+                          }
+                        }
+                      }
+                    }
+                  ]
                 },
                 "example": {
                   "results": [
@@ -11487,8 +12775,8 @@
                     "message": "This is a friendly reminder to complete your signature.",
                     "all_users": true,
                     "template_user_id": null,
-                    "created_date": "2024-01-15T10:30:00Z",
-                    "updated_date": "2024-01-15T10:30:00Z"
+                    "created_at": "2024-01-15T10:30:00.482913+00:00",
+                    "updated_at": "2024-01-15T10:30:00.482913+00:00"
                   }
                 ]
               }
@@ -12020,9 +13308,10 @@
                       },
                       "expiration_hours": {
                         "type": "integer",
-                        "minimum": 1,
+                        "minimum": 0,
                         "default": 168,
-                        "description": "Horas hasta que expire la Solicitud de Firma (predeterminado: 168 = 7 días)"
+                        "maximum": 8760,
+                        "description": "Horas antes de que expire la solicitud, de 0 a 8760 (365 días); 0 significa que nunca expira. El valor predeterminado es 168 horas (7 días)."
                       },
                       "recipients": {
                         "type": "array",
@@ -12157,8 +13446,9 @@
                       },
                       "expiration_hours": {
                         "type": "integer",
-                        "minimum": 1,
-                        "description": "Sobrescribir las horas de expiración de la Plantilla"
+                        "minimum": 0,
+                        "maximum": 8760,
+                        "description": "Horas antes de que expire la solicitud, de 0 a 8760 (365 días); 0 significa que nunca expira. Sobrescribe el valor de expiración de la plantilla."
                       },
                       "recipients": {
                         "type": "array",
@@ -12306,9 +13596,10 @@
                       },
                       "expiration_hours": {
                         "type": "integer",
-                        "minimum": 1,
+                        "minimum": 0,
                         "default": 168,
-                        "description": "Horas hasta que expire la Solicitud de Firma (predeterminado: 168 = 7 días)"
+                        "maximum": 8760,
+                        "description": "Horas antes de que expire la solicitud, de 0 a 8760 (365 días); 0 significa que nunca expira. El valor predeterminado es 168 horas (7 días)."
                       },
                       "recipients": {
                         "type": "array",
@@ -12600,7 +13891,43 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SigningRequestCreateResponse"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SigningRequestCreateResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "recipients": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/NotaryRecipientIdFields"
+                          }
+                        },
+                        "fields": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "notary_value": {
+                                "type": "string",
+                                "nullable": true,
+                                "enum": [
+                                  "commissioned_name",
+                                  "commission_number",
+                                  "commission_county",
+                                  "commission_expiry",
+                                  "notarial_date",
+                                  null
+                                ],
+                                "description": "El marcador de valor notarial de un campo de texto propiedad del notario, o null. El `format_rules.notaryValue` interno nunca se devuelve."
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -12753,7 +14080,7 @@
     "/signing-requests/create-and-send": {
       "post": {
         "summary": "Crear y Enviar Solicitud de Firma (Atómico)",
-        "description": "Crea y envía inmediatamente una solicitud de firma en una única operación atómica. Este endpoint combina la funcionalidad de POST /signing-requests y POST /signing-requests/{id}/send.\n\n**Beneficios Clave:**\n- Una sola llamada a la API en lugar de dos solicitudes separadas\n- Valida todos los requisitos de envío ANTES de crear la solicitud de firma\n- Deducción de créditos atómica: solo cobra si todo tiene éxito\n- Devuelve status: 'sent' inmediatamente con los detalles del primer firmante\n- Más eficiente (ahorra 1 llamada a la API + tiempo de ida y vuelta)\n\n**Validación:**\n- Todas las validaciones de creación estándar (document/template, recipients, fields)\n- Validaciones de envío adicionales:\n  - Todos los firmantes deben tener first_name y un email válido\n  - Los campos de solo lectura requeridos deben tener final_value completado\n  - Los campos de datos prellenados (variable_name) deben tener los datos de usuario correspondientes\n  - La empresa debe tener créditos suficientes (≥1)\n\n**Atomicidad:**\n- Si alguna validación falla, no se crea nada\n- Si el paso de envío falla antes de que haya comenzado cualquier parte del envío, la solicitud de firma se elimina y se devuelve un error: el `400`, `402` o `422` del paso de envío, algunos códigos `409`; en los demás casos, `500`. No queda ningún borrador\n- Si el envío ya había comenzado, la solicitud se conserva y la respuesta es un `409` que incluye su `signing_request_id`: el código `SEND_EFFECTS_EXIST`, o `ALREADY_SENT` si el envío se completó. Recupera esa solicitud en lugar de volver a intentar la creación. Un `409` con el código `SEND_IN_PROGRESS` también deja la solicitud en su lugar\n\n**Patrón de ID Temporal:** Para la creación basada en documento, usa IDs temporales (formato: 'temp_X') para referenciar destinatarios antes de la creación. La API valida todas las referencias y mapea automáticamente los IDs temporales a UUID reales.\n\n**Límite de Tasa:** 120 solicitudes/minuto (igual que las operaciones de escritura)",
+        "description": "Crea y envía inmediatamente una solicitud de firma en una única operación atómica; un 500 que incluya `signing_request_id` significa que la solicitud se creó y se envió, así que léela en lugar de enviarla de nuevo. Este endpoint combina la funcionalidad de POST /signing-requests y POST /signing-requests/{id}/send.\n\n**Beneficios Clave:**\n- Una sola llamada a la API en lugar de dos solicitudes separadas\n- Valida todos los requisitos de envío ANTES de crear la solicitud de firma\n- Deducción de créditos atómica: solo cobra si todo tiene éxito\n- Devuelve status: 'sent' inmediatamente con los detalles del primer firmante\n- Más eficiente (ahorra 1 llamada a la API + tiempo de ida y vuelta)\n\n**Validación:**\n- Todas las validaciones de creación estándar (document/template, recipients, fields)\n- Validaciones de envío adicionales:\n  - Todos los firmantes deben tener first_name y un email válido\n  - Los campos de solo lectura requeridos deben tener final_value completado\n  - Los campos de datos prellenados (variable_name) deben tener los datos de usuario correspondientes\n  - La empresa debe tener créditos suficientes (≥1)\n\n**Atomicidad:**\n- Si alguna validación falla, no se crea nada\n- Si el paso de envío falla antes de que haya comenzado cualquier parte del envío, la solicitud de firma se elimina y se devuelve un error: el `400`, `402` o `422` del paso de envío, algunos códigos `409`; en los demás casos, `500`. No queda ningún borrador\n- Si el envío ya había comenzado, la solicitud se conserva y la respuesta es un `409` que incluye su `signing_request_id`: el código `SEND_EFFECTS_EXIST`, o `ALREADY_SENT` si el envío se completó. Recupera esa solicitud en lugar de volver a intentar la creación. Un `409` con el código `SEND_IN_PROGRESS` también deja la solicitud en su lugar\n\n**Patrón de ID Temporal:** Para la creación basada en documento, usa IDs temporales (formato: 'temp_X') para referenciar destinatarios antes de la creación. La API valida todas las referencias y mapea automáticamente los IDs temporales a UUID reales.\n\n**Límite de Tasa:** 120 solicitudes/minuto (igual que las operaciones de escritura)",
         "tags": [
           "Signing Requests"
         ],
@@ -12797,9 +14124,10 @@
                   },
                   "expiration_hours": {
                     "type": "integer",
-                    "minimum": 1,
+                    "minimum": 0,
                     "default": 168,
-                    "description": "Horas hasta que expira la solicitud de firma (por defecto: 168 = 7 días)",
+                    "maximum": 8760,
+                    "description": "Horas antes de que expire la solicitud, de 0 a 8760 (365 días); 0 significa que nunca expira. El valor predeterminado es 168 horas (7 días).",
                     "example": 168
                   },
                   "recipients": {
@@ -12834,6 +14162,7 @@
                             "initial",
                             "text",
                             "date",
+                            "signing_date",
                             "checkbox",
                             "dropdown",
                             "radio_buttons",
@@ -12845,8 +14174,19 @@
                             "approval_checkmark",
                             "approval_date"
                           ],
-                          "description": "Tipo de campo. Acepta alias: \"initials\" (normalizado a \"initial\"), \"textarea\" (normalizado a \"text_area\"), \"radio\" (normalizado a \"radio_buttons\").",
+                          "description": "Tipo de campo. Acepta alias: \"initials\" (normalizado a \"initial\"), \"textarea\" (normalizado a \"text_area\"), \"radio\" (normalizado a \"radio_buttons\"). `signing_date` es solo para campos de un Signer o de un notario; en un notario se almacena como un `date` de solo lectura cuyo valor predeterminado es la fecha de firma. `approval_signature`, `approval_checkmark`, `approval_date` y `file` se rechazan para un notario, y un campo de notario no puede pertenecer a un sello.",
                           "example": "signature"
+                        },
+                        "notary_value": {
+                          "type": "string",
+                          "enum": [
+                            "commissioned_name",
+                            "commission_number",
+                            "commission_county",
+                            "commission_expiry",
+                            "notarial_date"
+                          ],
+                          "description": "Solo para un campo `text` propiedad del notario: el servidor lo rellena con el nombre que figura en la comisión del notario, el número de comisión, el condado de la comisión, la expiración de la comisión o la fecha notarial. El servidor lo almacena como `format_rules.notaryValue`, hace que el campo sea de solo lectura y proporciona el valor; enviar tú mismo `format_rules.notaryValue`, o un valor (`value`, `final_value`, `read_only_value`, `date_default`, `prefilled_data`) para ese campo, se rechaza con 400 VALIDATION_ERROR. Las solicitudes sin notario no cambian."
                         },
                         "page": {
                           "type": "integer",
@@ -12908,6 +14248,10 @@
                           "type": "boolean",
                           "default": false,
                           "description": "Si el campo es de solo lectura (precargado)"
+                        },
+                        "date_signing_default": {
+                          "type": "boolean",
+                          "description": "Establece la fecha de firma como valor predeterminado de un campo de fecha; para un notario, una fecha automática escrita por una etiqueta de anclaje también debe enviar `read_only: true`, o la solicitud se rechaza con 400 VALIDATION_ERROR. Un campo de fecha de notario con este indicador es la fecha de firma del notario, guardada como de solo lectura."
                         },
                         "final_value": {
                           "type": "string",
@@ -13284,8 +14628,8 @@
                     "send_cancellation_email": true,
                     "hand_drawn_only": false
                   },
-                  "created_date": "2026-01-12T10:30:00Z",
-                  "sent_date": "2026-01-12T10:30:00Z",
+                  "created_date": "2026-01-12T10:30:00.383592+00:00",
+                  "sent_date": "2026-01-12T10:30:01.214Z",
                   "template_id": null,
                   "first_signer": {
                     "id": "rec456-e89b-12d3-a456-426614174000",
@@ -13469,11 +14813,30 @@
             "$ref": "#/components/responses/RateLimitError"
           },
           "500": {
-            "description": "Error inesperado del servidor. Cualquier Solicitud de Firma creada parcialmente se revierte, por lo que no queda ningún borrador. Los errores del paso de envío accionables por el cliente devuelven 400, 402 o 422 en su lugar.",
+            "description": "Error inesperado del servidor. Con `signing_request_id`, la solicitud se creó y se envió, pero no se pudo leer su estado notarial, sus destinatarios o su enlace de firma: nunca se revierte; léela con GET /signing-requests/{id} y no la envíes de nuevo. Sin `signing_request_id`, normalmente el envío no se completó y cualquier solicitud de firma creada parcialmente se revirtió, por lo que no queda ningún borrador; en casos raros de doble fallo (por ejemplo, si falló la propia reversión) puede quedar una solicitud, así que revisa tus solicitudes de firma recientes antes de volver a enviar. Los errores del paso de envío accionables por el cliente devuelven 400, 402 o 422 en su lugar.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "code"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "description": "Mensaje de error legible para humanos."
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "El código de error: `INTERNAL` cuando `signing_request_id` está presente; de lo contrario, `INTERNAL` o `INTERNAL_ERROR`."
+                    },
+                    "signing_request_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Presente solo cuando la solicitud se creó y se envió, pero no se pudo leer su estado notarial, sus destinatarios o su enlace de firma; léela con GET /signing-requests/{id} y no la envíes de nuevo."
+                    }
+                  }
                 }
               }
             }
@@ -13562,7 +14925,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SigningRequestDetail"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SigningRequestDetail"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SigningRequestNotaryStatusFields"
+                    }
+                  ]
                 }
               }
             }
@@ -13635,8 +15005,9 @@
                       },
                       "expiration_hours": {
                         "type": "integer",
-                        "minimum": 1,
-                        "description": "Nuevas horas de expiración"
+                        "minimum": 0,
+                        "description": "Horas antes de que expire la solicitud, de 0 a 8760 (365 días); 0 significa que nunca expira.",
+                        "maximum": 8760
                       },
                       "settings": {
                         "$ref": "#/components/schemas/SigningRequestSettings",
@@ -13726,6 +15097,7 @@
                               "text",
                               "signature",
                               "date",
+                              "signing_date",
                               "checkbox",
                               "initial",
                               "initials",
@@ -13740,7 +15112,20 @@
                               "approval_checkmark",
                               "approval_date"
                             ],
-                            "description": "Tipo de campo. Acepta 'initial' o 'initials', 'textarea' o 'text_area'. Obligatorio para campos nuevos. Los campos url son de solo lectura automáticamente. Los campos file permiten a los firmantes subir archivos adjuntos (imágenes/PDF). Los campos stamp muestran una imagen preconfigurada."
+                            "description": "Tipo de campo. Acepta 'initial' o 'initials', 'textarea' o 'text_area'. Requerido para campos nuevos. Los campos url son de solo lectura automáticamente. Los campos file permiten a los firmantes subir archivos adjuntos (imágenes/PDF). Los campos stamp muestran una imagen preconfigurada. `signing_date` es solo para campos de un Signer o de un notario; en un notario se almacena como un `date` de solo lectura cuyo valor predeterminado es la fecha de firma. `approval_signature`, `approval_checkmark`, `approval_date` y `file` se rechazan para un notario, y un campo de notario no puede pertenecer a un sello."
+                          },
+                          "notary_value": {
+                            "type": "string",
+                            "nullable": true,
+                            "enum": [
+                              "commissioned_name",
+                              "commission_number",
+                              "commission_county",
+                              "commission_expiry",
+                              "notarial_date",
+                              null
+                            ],
+                            "description": "Solo para un campo `text` propiedad del notario: el servidor lo rellena con el nombre que figura en la comisión del notario, el número de comisión, el condado de la comisión, la expiración de la comisión o la fecha notarial. El servidor lo almacena como `format_rules.notaryValue`, hace que el campo sea de solo lectura y proporciona el valor; enviar tú mismo `format_rules.notaryValue`, o un valor (`value`, `final_value`, `read_only_value`, `date_default`, `prefilled_data`) para ese campo, se rechaza con 400 VALIDATION_ERROR. Las solicitudes sin notario no cambian. En PATCH, null elimina el marcador y omitir la clave lo conserva."
                           },
                           "position": {
                             "type": "object",
@@ -13822,7 +15207,7 @@
                           },
                           "date_signing_default": {
                             "type": "boolean",
-                            "description": "Para campos de fecha, usa la fecha de firma como valor predeterminado"
+                            "description": "Para campos de fecha, usar la fecha de firma como valor predeterminado; para un notario, una fecha automática escrita por una etiqueta de anclaje también debe enviar `read_only: true`, o la solicitud se rechaza con 400 VALIDATION_ERROR."
                           },
                           "read_only": {
                             "type": "boolean",
@@ -14014,7 +15399,8 @@
                           "format": "uri"
                         },
                         "expiration_hours": {
-                          "type": "integer"
+                          "type": "integer",
+                          "description": "Horas antes de que expire la solicitud; 0 significa que nunca expira."
                         }
                       }
                     },
@@ -14499,7 +15885,22 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SigningRequestUserListResponse"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SigningRequestUserListResponse"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "results": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/SigningRequestNotaryUserFields"
+                          }
+                        }
+                      }
+                    }
+                  ]
                 },
                 "example": {
                   "results": [
@@ -14511,7 +15912,7 @@
                       "last_name": "Johnson",
                       "designation": "Signer",
                       "order": 1,
-                      "finished_on": "2024-03-15T14:30:00Z",
+                      "finished_on": "2024-03-15T14:30:00.585+00:00",
                       "declined_on": null,
                       "decline_reason": null,
                       "phone_number": "+1-555-0101",
@@ -14787,8 +16188,8 @@
                     "message": "Please complete your signature at your earliest convenience.",
                     "all_users": false,
                     "template_user_id": "user456-e89b-12d3-a456-426614174000",
-                    "date_created": "2024-03-10T09:00:00Z",
-                    "date_changed": "2024-03-10T09:00:00Z"
+                    "created_at": "2024-03-10T09:00:00.650318+00:00",
+                    "updated_at": "2024-03-10T09:00:00.650318+00:00"
                   }
                 ]
               }
@@ -14943,7 +16344,7 @@
                   "success": true,
                   "message": "Signing request sent successfully",
                   "sentTo": "signer@example.com",
-                  "sentAt": "2024-03-20T10:15:00Z"
+                  "sentAt": "2024-03-20T10:15:00.496Z"
                 }
               }
             }
@@ -15507,10 +16908,16 @@
                         "organization_seal.erased",
                         "signing_request.seal.applied",
                         "signing_request.seal.paused",
-                        "signing_request.seal.swapped"
+                        "signing_request.seal.swapped",
+                        "notary.activated",
+                        "notary.certificate.expiring",
+                        "notary.certificate.expired",
+                        "signing_request.notary.signed",
+                        "signing_request.notary.failed",
+                        "signing_request.notary.paused"
                       ]
                     },
-                    "description": "Array de tipos de evento a los que suscribirse. Consulta la lista completa de eventos disponibles, incluidos los eventos de sello de organización y de sello en solicitudes de firma. Los nombres que Firma.dev ya no envía (retirados en la v1.42.0) se eliminan de la lista y se indican en el array warnings de la respuesta; una lista que queda vacía tras la eliminación responde 400 VALIDATION_ERROR."
+                    "description": "Array de tipos de evento a los que suscribirse. Consulta la lista completa de eventos disponibles, incluidos los eventos de sello de organización y de sello en solicitudes de firma. Los nombres que Firma.dev ya no envía (retirados en la v1.42.0) se eliminan de la lista y se indican en el array warnings de la respuesta; una lista que queda vacía tras la eliminación responde 400 VALIDATION_ERROR. Eventos notariales: `notary.activated`, `notary.certificate.expiring` y `notary.certificate.expired` van solo a los webhooks de toda la empresa; `signing_request.notary.signed`, `signing_request.notary.failed` y `signing_request.notary.paused` van a los webhooks de toda la empresa y a los webhooks del espacio de trabajo de la solicitud."
                   },
                   "workspace_id": {
                     "type": "string",
@@ -15706,10 +17113,16 @@
                         "organization_seal.erased",
                         "signing_request.seal.applied",
                         "signing_request.seal.paused",
-                        "signing_request.seal.swapped"
+                        "signing_request.seal.swapped",
+                        "notary.activated",
+                        "notary.certificate.expiring",
+                        "notary.certificate.expired",
+                        "signing_request.notary.signed",
+                        "signing_request.notary.failed",
+                        "signing_request.notary.paused"
                       ]
                     },
-                    "description": "Los nombres que Firma.dev ya no envía (retirados en la v1.42.0) se eliminan de la lista y se indican en el array warnings de la respuesta; una lista que queda vacía tras la eliminación responde 400 VALIDATION_ERROR."
+                    "description": "Los nombres que Firma.dev ya no envía (retirados en la v1.42.0) se eliminan de la lista y se indican en el array warnings de la respuesta; una lista que queda vacía tras la eliminación responde 400 VALIDATION_ERROR. Eventos notariales: `notary.activated`, `notary.certificate.expiring` y `notary.certificate.expired` van solo a los webhooks de toda la empresa; `signing_request.notary.signed`, `signing_request.notary.failed` y `signing_request.notary.paused` van a los webhooks de toda la empresa y a los webhooks del espacio de trabajo de la solicitud."
                   }
                 }
               }
@@ -16040,10 +17453,10 @@
                   "$ref": "#/components/schemas/SecretStatusResponse"
                 },
                 "example": {
-                  "created_at": "2025-09-01T10:00:00Z",
-                  "last_rotated_at": "2025-10-16T12:00:00Z",
+                  "created_at": "2025-09-01T10:00:00.227+00:00",
+                  "last_rotated_at": "2025-10-16T12:00:00.552+00:00",
                   "grace_period_active": true,
-                  "grace_period_ends_at": "2025-10-23T12:00:00Z"
+                  "grace_period_ends_at": "2025-10-23T12:00:00.552Z"
                 }
               }
             }
@@ -16130,7 +17543,7 @@
                 },
                 "example": {
                   "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...",
-                  "expires_at": "2024-04-20T10:00:00Z",
+                  "expires_at": "2024-04-20T10:00:00.371Z",
                   "jwt_record_id": "jwt123-e89b-12d3-a456-426614174000"
                 }
               }
@@ -16213,9 +17626,9 @@
                   "$ref": "#/components/schemas/RevokeJWTResponse"
                 },
                 "example": {
-                  "message": "JWT revoked successfully",
+                  "message": "JWT token revoked successfully",
                   "jwt_id": "123e4567-e89b-12d3-a456-426614174000",
-                  "revoked_at": "2024-03-20T16:45:00Z"
+                  "revoked": true
                 }
               }
             }
@@ -16320,7 +17733,7 @@
                 "example": {
                   "jwt": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...",
                   "jwt_id": "jwt123-e89b-12d3-a456-426614174000",
-                  "expires_at": "2024-03-27T10:00:00Z",
+                  "expires_at": "2024-03-27T10:00:00.371Z",
                   "signing_request_id": "123e4567-e89b-12d3-a456-426614174000"
                 }
               }
@@ -16403,9 +17816,9 @@
                   "$ref": "#/components/schemas/RevokeSigningRequestJWTResponse"
                 },
                 "example": {
-                  "message": "JWT revoked successfully",
+                  "message": "JWT token revoked successfully",
                   "jwt_id": "123e4567-e89b-12d3-a456-426614174000",
-                  "revoked_at": "2024-03-20T16:45:00Z"
+                  "revoked": true
                 }
               }
             }
@@ -18009,8 +19422,8 @@
                       "verification_status": 2,
                       "domain_status": 1,
                       "is_primary": true,
-                      "date_created": "2024-01-15T10:30:00Z",
-                      "date_changed": "2024-01-16T14:00:00Z"
+                      "date_created": "2024-01-15T10:30:00.527152+00:00",
+                      "date_changed": "2024-01-16T14:00:12.904371+00:00"
                     }
                   ],
                   "workspace_id": "456e4567-e89b-12d3-a456-426614174000"
@@ -18114,8 +19527,8 @@
                     "domain_status": 0,
                     "is_primary": false,
                     "verification_token": "firma-verify=abc123xyz",
-                    "date_created": "2024-01-15T10:30:00Z",
-                    "date_changed": "2024-01-15T10:30:00Z"
+                    "date_created": "2024-01-15T10:30:00.527152+00:00",
+                    "date_changed": "2024-01-15T10:30:00.527152+00:00"
                   },
                   "verification_instructions": {
                     "record_type": "TXT",
@@ -19546,7 +20959,7 @@
     "/signing-requests/{id}/download": {
       "get": {
         "summary": "Descargar Documento de la Solicitud de Firma",
-        "description": "Recupera una URL de descarga para el documento firmado de una solicitud de firma. Para una solicitud de firma finalizada, devuelve el PDF firmado final con el certificado de finalización. Para una solicitud de firma enviada que no esté finalizada (en curso, expirada, cancelada o rechazada), devuelve una URL a una instantánea de progreso parcial de los firmantes que hayan completado hasta ese momento.\n\n**Descargas parciales:** Disponibles para todas las solicitudes de firma enviadas que no estén finalizadas; no hay ninguna configuración para habilitarlas. Si la instantánea todavía se está generando, se devuelve un `503`: reintenta después del intervalo indicado en `Retry-After`.\n\n**Expiración de la URL:** `download_url` es una URL prefirmada que expira. La marca de tiempo de expiración se proporciona en `expires_at`.",
+        "description": "Recupera una URL de descarga para el documento firmado de una solicitud de firma. Para una solicitud de firma finalizada, devuelve el PDF firmado final con el certificado de finalización. Para una solicitud de firma enviada que no esté finalizada (en curso, expirada, cancelada o rechazada), devuelve una URL a una instantánea de progreso parcial de los firmantes que hayan completado hasta ese momento.\n\n**Descargas parciales:** Disponibles para todas las solicitudes de firma enviadas que no estén finalizadas; no hay ninguna configuración para habilitarlas. Si la instantánea todavía se está generando, se devuelve un `503`: reintenta después del intervalo indicado en `Retry-After`.\n\n**Expiración de la URL:** `download_url` es una URL prefirmada que expira. La marca de tiempo de expiración se proporciona en `expires_at`.\n\n**Solicitudes notariales:** envía `artifact`. La respuesta indica el archivo (`artifact`), su `sha256` (el SHA-256 de exactamente los bytes a los que apunta `download_url`) y `hash_name` `final_sealed_sha256`. `rendered_sha256` (el PDF que revisó el notario) y `notary_revision_sha256` son internos y nunca se devuelven. El paquete combinado es el paquete firmado completo con el certificado de finalización; el instrumento notarial es únicamente el documento notarizado; para una solicitud con más de un documento, `document_id` indica cuál.",
         "tags": [
           "Signing Requests"
         ],
@@ -19561,6 +20974,29 @@
             "in": "path",
             "required": true,
             "description": "ID de la solicitud de firma",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "artifact",
+            "in": "query",
+            "required": false,
+            "description": "Para una solicitud notarial: `merged_package` o `notarized_instrument` (en una solicitud con varios documentos, envía también `document_id`, uno de los valores `documents[].document_id` de `GET /signing-requests/{id}`). `merged_package` es el paquete de documentos firmados con el certificado de finalización; `notarized_instrument` es únicamente el documento notarizado. Obligatorio para una solicitud notarial; `notarized_instrument` se rechaza para una solicitud ordinaria.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "merged_package",
+                "notarized_instrument"
+              ]
+            }
+          },
+          {
+            "name": "document_id",
+            "in": "query",
+            "required": false,
+            "description": "Con `artifact=notarized_instrument`, el documento que se descargará: uno de los valores `documents[].document_id` de `GET /signing-requests/{id}`. Obligatorio para una solicitud notarial con más de un documento; opcional para una solicitud con un solo documento, en cuyo caso debe ser el id de ese documento. Se rechaza con `merged_package`.",
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -19591,7 +21027,24 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SigningRequestDownloadResponse"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SigningRequestDownloadResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/NotaryArtifactDownloadResponse"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`artifact` o `document_id` no válido. Códigos posibles: VALIDATION_ERROR (un artifact desconocido; ningún artifact para una solicitud notarial; `notarized_instrument` para una solicitud ordinaria; `notarized_instrument` sin `document_id` para una solicitud notarial con varios documentos, que responde: document_id is required for notarized_instrument on a multi-document request; use a documents[].document_id from GET /signing-requests/{id}; un `document_id` vacío, repetido o que no es un UUID, que responde: document_id must be a single UUID; `document_id` con `merged_package`, que responde: document_id is accepted only with artifact=notarized_instrument).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -19599,8 +21052,18 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "description": "La firma notarial está pausada temporalmente por Firma.dev. Códigos posibles: NOTARY_NOT_ENABLED. Una solicitud notarial descargada sin el parámetro artifact responde 400 VALIDATION_ERROR en su lugar, también mientras la firma notarial está pausada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
-            "description": "Solicitud de firma no encontrada.",
+            "description": "Solicitud de firma no encontrada, o `document_id` no es un documento de esta solicitud.",
             "content": {
               "application/json": {
                 "schema": {
@@ -19613,15 +21076,69 @@
             }
           },
           "409": {
-            "description": "Todavía no hay ningún documento disponible: la solicitud de firma no se ha enviado, o está finalizada y su certificado de finalización todavía se está generando. En el segundo caso, vuelve a intentarlo en breve.",
+            "description": "El documento no se puede descargar en el estado actual de la solicitud. Una solicitud ordinaria sin enviar, o una solicitud con notario sin enviar que se descarga con `artifact`, responde `no_document_available` con el mensaje \"Signing request has not been sent yet\". Una solicitud notarial responde con su estado: `NOTARIZATION_CANCELLED`, `NOTARIZATION_DECLINED`, `NOTARIZATION_EXPIRED`, `NOTARIZATION_AWAITING_SIGNERS`, `NOTARIZATION_AWAITING_NOTARY`, `NOTARIZATION_PAUSED` (el motivo está en `notary_status_reason` de la solicitud), `NOTARIZATION_PENDING` (el notario ha firmado y Firma.dev está terminando el documento) o `NOTARY_SIGNATURE_VERIFICATION_FAILED`. Una solicitud finalizada cuyo certificado de finalización todavía se está generando también responde `no_document_available`; vuelve a intentarlo en breve.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 },
-                "example": {
-                  "error": "no_document_available",
-                  "message": "Signing request has not been sent yet"
+                "examples": {
+                  "no_document_available": {
+                    "summary": "La solicitud aún no se ha enviado",
+                    "value": {
+                      "error": "no_document_available",
+                      "message": "Signing request has not been sent yet"
+                    }
+                  },
+                  "notarization_cancelled": {
+                    "summary": "La solicitud notarial se canceló",
+                    "value": {
+                      "error": "This request was cancelled, so no notarized document will be made.",
+                      "code": "NOTARIZATION_CANCELLED"
+                    }
+                  },
+                  "notarization_declined": {
+                    "summary": "La solicitud notarial se rechazó",
+                    "value": {
+                      "error": "This request was declined, so no notarized document will be made.",
+                      "code": "NOTARIZATION_DECLINED"
+                    }
+                  },
+                  "notarization_expired": {
+                    "summary": "La solicitud notarial expiró",
+                    "value": {
+                      "error": "This request expired before it was notarized, so no notarized document will be made.",
+                      "code": "NOTARIZATION_EXPIRED"
+                    }
+                  },
+                  "notarization_awaiting_signers": {
+                    "summary": "La solicitud notarial está esperando a sus firmantes",
+                    "value": {
+                      "error": "The notarized document is not ready. The request is still waiting for its signers to sign.",
+                      "code": "NOTARIZATION_AWAITING_SIGNERS"
+                    }
+                  },
+                  "notarization_awaiting_notary": {
+                    "summary": "La solicitud notarial está esperando al notario",
+                    "value": {
+                      "error": "The notarized document is not ready. The request is waiting for the notary to notarize it.",
+                      "code": "NOTARIZATION_AWAITING_NOTARY"
+                    }
+                  },
+                  "notarization_paused": {
+                    "summary": "La notarización está en pausa",
+                    "value": {
+                      "error": "The notarized document is not ready. Notarization is paused; the reason is in the request's notary status.",
+                      "code": "NOTARIZATION_PAUSED"
+                    }
+                  },
+                  "notarization_pending": {
+                    "summary": "El documento notarizado se está terminando",
+                    "value": {
+                      "error": "The notarized document is being finished. The download will be ready shortly.",
+                      "code": "NOTARIZATION_PENDING"
+                    }
+                  }
                 }
               }
             }
@@ -19629,8 +21146,18 @@
           "429": {
             "$ref": "#/components/responses/RateLimitError"
           },
+          "500": {
+            "description": "Error inesperado del servidor, por ejemplo si el servidor no ha podido leer la solicitud o su documento. Esto no significa que la solicitud no exista. Vuelve a intentarlo más tarde. La descarga de un artefacto notarial devuelve el código INTERNAL. Cualquier otra descarga devuelve `internal_error` en `error`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
-            "description": "La generación del documento está en progreso. Reintenta después del intervalo indicado.",
+            "description": "La generación del documento está en progreso. Reintenta después del intervalo indicado. Una solicitud notarial cuyo documento notarizado no se puede leer ahora, o no supera su comprobación de integridad, responde `NOTARIZATION_UNAVAILABLE` con `Retry-After: 300`.",
             "headers": {
               "Retry-After": {
                 "schema": {
@@ -19655,6 +21182,13 @@
                     "summary": "El documento estaba desactualizado en el momento de la publicación",
                     "value": {
                       "error": "stale_at_publication"
+                    }
+                  },
+                  "notarization_unavailable": {
+                    "summary": "El documento notarizado no se puede leer en este momento",
+                    "value": {
+                      "error": "The notarized document could not be loaded right now. Try again in a few minutes. If this continues, contact Firma support.",
+                      "code": "NOTARIZATION_UNAVAILABLE"
                     }
                   }
                 }
@@ -22952,6 +24486,942 @@
           }
         },
         "operationId": "updateTemplateDocument"
+      }
+    },
+    "/notaries": {
+      "get": {
+        "summary": "Listar notarios",
+        "description": "Devuelve la lista de notarios de la empresa. Quienes llaman con una clave de empresa reciben las filas completas de la lista; quienes llaman con una clave de espacio de trabajo reciben filas reducidas que contienen solo los notarios activos asignados a su espacio de trabajo o accesibles mediante un notary_access del espacio de trabajo establecido en all. Las entradas eliminadas nunca se listan. Los resultados se paginan por cursor; pasa el valor cursor de una respuesta anterior para obtener la página siguiente.",
+        "tags": [
+          "Notaries"
+        ],
+        "operationId": "listNotaries",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Número máximo de notarios que se devuelven. Debe ser un entero de 1 a 100.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "El id del último notario de la página anterior. Omítelo para empezar desde el principio.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "lifecycle_state",
+            "in": "query",
+            "required": false,
+            "description": "Filtra por estado del ciclo de vida. Las entradas eliminadas nunca se listan, sea cual sea este filtro.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "invited",
+                "setting_up",
+                "active",
+                "suspended"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Una lista paginada de entradas de la lista de notarios.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotaryListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parámetros de consulta no válidos. Códigos posibles: VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "description": "Acceso denegado. Códigos posibles: NOTARY_NOT_ENABLED, INVALID_API_KEY, WORKSPACE_NOT_FOUND, WORKSPACE_DELETED, ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimitError"
+          },
+          "500": {
+            "description": "Error inesperado del servidor. Códigos posibles: INTERNAL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Invitar a un notario",
+        "description": "Invita a un notario nuevo a la lista de notarios de la empresa. La clave de idempotencia viaja en el encabezado Idempotency-Key (de 1 a 128 caracteres ASCII visibles). Enviar la misma clave con el mismo cuerpo en un plazo de 24 horas reproduce la respuesta almacenada; enviar la misma clave con un cuerpo diferente devuelve 409 IDEMPOTENCY_KEY_REUSED. Una clave de empresa recibe 201 con el id y el estado del ciclo de vida del nuevo notario. Una clave de espacio de trabajo recibe 202 con el mismo cuerpo, tanto si la invitación es nueva como si es una colisión dentro de la misma empresa o una colisión con una dirección de otra empresa, sin que se devuelva ningún id, correo electrónico, estado del ciclo de vida ni dato de colisión. Las herramientas MCP no pueden enviar el encabezado Idempotency-Key, por lo que esta operación no está disponible como herramienta MCP.",
+        "tags": [
+          "Notaries"
+        ],
+        "operationId": "createNotary",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Clave de idempotencia: de 1 a 128 caracteres ASCII visibles. Se reproduce durante 24 horas cuando se vuelven a enviar la misma clave y el mismo cuerpo.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotaryCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Notario invitado (clave de empresa). Devuelve el id y el estado del ciclo de vida del nuevo notario.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotaryCreated"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Invitación de notario aceptada (clave de espacio de trabajo). Se devuelve el mismo cuerpo tanto si la invitación es nueva como si es una colisión dentro de la misma empresa o una colisión con una dirección de otra empresa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotaryAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Cuerpo de la solicitud no válido o falta un encabezado. Códigos posibles: VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "description": "La firma notarial no está habilitada, no se permite añadir notarios o se deniega el acceso. Códigos posibles: NOTARY_NOT_ENABLED, NOTARY_ADD_NOT_ALLOWED, INVALID_API_KEY, WORKSPACE_NOT_FOUND, WORKSPACE_DELETED, ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Notario no encontrado. Códigos posibles: NOTARY_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto. Códigos posibles: NOTARY_ALREADY_ON_ROSTER, NOTARY_INVALID_STATE, IDEMPOTENCY_KEY_REUSED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotaryError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido. Códigos posibles: RATE_LIMITED. Se aplican límites de invitación: 5 tokens de invitación por entrada de la lista de notarios cada 24 horas y 100 por empresa cada 24 horas.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error inesperado del servidor. Códigos posibles: INTERNAL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notaries/{id}": {
+      "get": {
+        "summary": "Obtener un notario",
+        "description": "Devuelve una única entrada de la lista de notarios. Solo con clave de empresa. Una clave de espacio de trabajo, un id con formato incorrecto, un id inexistente, un id que pertenece a otra empresa y una entrada eliminada devuelven el mismo 404 NOTARY_NOT_FOUND (sin revelar información).",
+        "tags": [
+          "Notaries"
+        ],
+        "operationId": "getNotary",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "El id de la entrada de la lista de notarios.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "La entrada de la lista de notarios.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotaryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "description": "La firma notarial está pausada temporalmente por Firma.dev, o se deniega el acceso. Códigos posibles: NOTARY_NOT_ENABLED, INVALID_API_KEY, WORKSPACE_NOT_FOUND, WORKSPACE_DELETED, ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Notario no encontrado, o quien llama no está autorizado a verlo. Códigos posibles: NOTARY_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimitError"
+          },
+          "500": {
+            "description": "Error inesperado del servidor. Códigos posibles: INTERNAL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "summary": "Actualizar el ciclo de vida de un notario",
+        "description": "Cambia el estado del ciclo de vida de una entrada de la lista de notarios. Solo con clave de empresa. La acción debe ser una de suspend, reactivate o remove. Suspend desde suspended o removed no hace nada (changed:false). Remove desde removed no hace nada. Reactivate desde active no hace nada. Reactivate desde invited o setting_up devuelve 409 NOTARY_INVALID_STATE. Reactivate desde removed o desde una entrada sin cuenta pasa a invited. En los demás casos, reactivate pasa a active o setting_up según las comprobaciones de activación. Reactivate se rechaza con 403 NOTARY_NOT_ENABLED cuando la firma notarial de la empresa está desactivada; suspend y remove no se rechazan.",
+        "tags": [
+          "Notaries"
+        ],
+        "operationId": "updateNotaryLifecycle",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "El id de la entrada de la lista de notarios.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotaryLifecycleUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "El notario actualizado y si cambió el estado del ciclo de vida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotaryLifecycleUpdateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Cuerpo de la solicitud no válido. Códigos posibles: VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "description": "La firma notarial no está habilitada, o se deniega el acceso. Códigos posibles: NOTARY_NOT_ENABLED, INVALID_API_KEY, WORKSPACE_NOT_FOUND, WORKSPACE_DELETED, ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Notario no encontrado. Códigos posibles: NOTARY_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto. Códigos posibles: NOTARY_INVALID_STATE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotaryError"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimitError"
+          },
+          "500": {
+            "description": "Error inesperado del servidor. Códigos posibles: INTERNAL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/notaries/{id}/resend": {
+      "post": {
+        "summary": "Reenviar la invitación de un notario",
+        "description": "Reenvía el correo electrónico de invitación a un notario. Solo con clave de empresa. El notario debe estar en el estado invited o setting_up; cualquier otro estado devuelve 409 NOTARY_INVALID_STATE. Se aplican los mismos límites de frecuencia que en una invitación (5 por entrada de la lista de notarios cada 24 horas, 100 por empresa cada 24 horas). El correo electrónico va a la dirección con la que se invitó al notario.",
+        "tags": [
+          "Notaries"
+        ],
+        "operationId": "resendNotaryInvitation",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "El id de la entrada de la lista de notarios.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Invitación reenviada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotaryAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "El nombre guardado de la entrada de la lista de notarios o el nombre de la empresa ya no se acepta para un correo electrónico. Códigos posibles: VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "description": "La firma notarial no está habilitada, o se deniega el acceso. Códigos posibles: NOTARY_NOT_ENABLED, INVALID_API_KEY, WORKSPACE_NOT_FOUND, WORKSPACE_DELETED, ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Notario no encontrado. Códigos posibles: NOTARY_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El notario no está en un estado que permita el reenvío. Códigos posibles: NOTARY_INVALID_STATE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotaryError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Límite de solicitudes excedido. Códigos posibles: RATE_LIMITED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error inesperado del servidor. Códigos posibles: INTERNAL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/company/notary-settings": {
+      "get": {
+        "summary": "Obtener la configuración notarial de la empresa",
+        "description": "Devuelve la configuración notarial de la empresa. Una clave de empresa recibe CompanyNotarySettings con la configuración completa, incluidos el indicador enabled, notary_add_scope, selected_workspace_ids, top_origins y workspace_notary_access. Una clave de espacio de trabajo recibe WorkspaceNotarySettings con enabled, can_add_notaries, top_origins_sha256 y notary_access. Cuando no existe ninguna fila de configuración, enabled es false y notary_add_scope toma por defecto company_key con arrays vacíos.",
+        "tags": [
+          "Notaries"
+        ],
+        "operationId": "getCompanyNotarySettings",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "La configuración notarial de la empresa o del espacio de trabajo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CompanyNotarySettings"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WorkspaceNotarySettings"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "description": "Acceso denegado. Códigos posibles: NOTARY_NOT_ENABLED, INVALID_API_KEY, WORKSPACE_NOT_FOUND, WORKSPACE_DELETED, ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimitError"
+          },
+          "500": {
+            "description": "Error inesperado del servidor. Códigos posibles: INTERNAL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Actualizar la configuración notarial de la empresa",
+        "description": "Actualiza la configuración notarial de la empresa. Requiere una clave de empresa protegida; una clave de espacio de trabajo devuelve 403 PROTECTED_KEY_REQUIRED. El cuerpo debe contener exactamente las cuatro claves notary_add_scope, selected_workspace_ids, top_origins y workspace_notary_access. El indicador enabled no se puede establecer aquí. selected_workspace_ids debe estar vacío salvo que notary_add_scope sea selected_workspaces. top_origins deben ser orígenes HTTPS únicos. Las entradas de workspace_notary_access deben nombrar espacios de trabajo activos de esta empresa y ser únicas por espacio de trabajo. Esta operación funciona incluso cuando la firma notarial de la empresa está desactivada.",
+        "tags": [
+          "Notaries"
+        ],
+        "operationId": "updateCompanyNotarySettings",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyNotarySettingsUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "La configuración actualizada (entradas tal como se enviaron, ordenadas; sin las claves changed ni enabled).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyNotarySettingsUpdateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Cuerpo de la solicitud no válido. Códigos posibles: VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "description": "Se requiere una clave de empresa protegida, la firma notarial está pausada temporalmente por Firma.dev, o se deniega el acceso. Códigos posibles: PROTECTED_KEY_REQUIRED, NOTARY_NOT_ENABLED, INVALID_API_KEY, WORKSPACE_NOT_FOUND, WORKSPACE_DELETED, ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimitError"
+          },
+          "500": {
+            "description": "Error inesperado del servidor. Códigos posibles: INTERNAL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces/{id}/notaries/{notary_id}": {
+      "post": {
+        "summary": "Asignar un notario a un espacio de trabajo",
+        "description": "Asigna un notario activo a un espacio de trabajo. Esta operación puede llamarla la clave de empresa o la clave de espacio de trabajo del espacio de trabajo de destino. Una clave de espacio de trabajo de otro espacio de trabajo, y cualquier id con formato incorrecto, devuelven 404 NOTARY_NOT_FOUND. El notario debe estar activo, haber aceptado a la empresa y no tener ninguna tarifa mensual impagada. Una clave de espacio de trabajo cuyo notary_add_scope de la empresa no lo permite devuelve 403 NOTARY_ADD_NOT_ALLOWED.",
+        "tags": [
+          "Notaries"
+        ],
+        "operationId": "assignWorkspaceNotary",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "El id del espacio de trabajo.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "notary_id",
+            "in": "path",
+            "required": true,
+            "description": "El id de la entrada de la lista de notarios.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notario asignado al espacio de trabajo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotaryAssignment"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "402": {
+            "description": "Tarifa notarial impagada. Códigos posibles: NOTARY_FEE_UNPAID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotaryError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "La firma notarial no está habilitada, no se permite asignar notarios o se deniega el acceso. Códigos posibles: NOTARY_NOT_ENABLED, NOTARY_ADD_NOT_ALLOWED, INVALID_API_KEY, WORKSPACE_NOT_FOUND, WORKSPACE_DELETED, ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Notario o espacio de trabajo no encontrado. Códigos posibles: NOTARY_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto. Códigos posibles: NOTARY_NOT_ACTIVE, NOTARY_COMPANY_ACCEPTANCE_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotaryError"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimitError"
+          },
+          "500": {
+            "description": "Error inesperado del servidor. Códigos posibles: INTERNAL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Quitar un notario de un espacio de trabajo",
+        "description": "Elimina la asignación de un notario a un espacio de trabajo. Esta operación puede llamarla la clave de empresa o la clave de espacio de trabajo del espacio de trabajo de destino. Quitar la asignación de un notario sigue funcionando cuando la firma notarial de la empresa está desactivada. Un notario o espacio de trabajo que no se encuentra o no está autorizado responde 404 NOTARY_NOT_FOUND.",
+        "tags": [
+          "Notaries"
+        ],
+        "operationId": "unassignWorkspaceNotary",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "El id del espacio de trabajo.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "notary_id",
+            "in": "path",
+            "required": true,
+            "description": "El id de la entrada de la lista de notarios.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notario quitado del espacio de trabajo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceNotaryAssignment"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "description": "La firma notarial está pausada temporalmente por Firma.dev, o se deniega el acceso. Códigos posibles: NOTARY_NOT_ENABLED, INVALID_API_KEY, WORKSPACE_NOT_FOUND, WORKSPACE_DELETED, ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Notario o espacio de trabajo no encontrado. Códigos posibles: NOTARY_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimitError"
+          },
+          "500": {
+            "description": "Error inesperado del servidor. Códigos posibles: INTERNAL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/signing-requests/{id}/replace-notary": {
+      "post": {
+        "summary": "Reemplazar al notario de una solicitud de firma",
+        "description": "Reemplaza al notario de una solicitud de firma que ya se ha enviado. El cuerpo exacto es {notary_id, idempotency_key}; la clave de idempotencia es un campo del cuerpo, no un encabezado. La operación solo está disponible después de enviar la solicitud. Matriz de estados: NOTARY_AUTHORIZATION_EXISTS se devuelve una vez que un intento de autorización está autorizado, la firma ha comenzado, el documento está firmado o el intento ha fallado. NOTARY_INVALID_STATE se devuelve cuando la solicitud no se ha enviado o el destino es el mismo notario con la misma cuenta. CANCELLED, DECLINED, EXPIRED y ALREADY_SIGNED se devuelven cuando la solicitud está en ese estado terminal. Si la operación tiene éxito, las sesiones y los códigos del notario anterior dejan de funcionar, los campos del notario pasan al notario nuevo y se vacían (final_value se establece en null), y el notario nuevo conserva la posición del anterior en el orden de firma. La misma clave de idempotencia con el mismo notary_id reproduce el cuerpo de éxito almacenado durante 24 horas; la misma clave con un notary_id diferente devuelve 409 IDEMPOTENCY_KEY_REUSED. Las herramientas MCP no ofrecen esta operación porque la clave de idempotencia es un campo del cuerpo.",
+        "tags": [
+          "Signing Requests"
+        ],
+        "operationId": "replaceSigningRequestNotary",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "El id de la solicitud de firma.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceNotaryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Notario reemplazado. Devuelve el id de la solicitud de firma, el id del destinatario anterior, el destinatario nuevo, los ids de los campos reasignados y el estado notarial.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplaceNotaryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Cuerpo de la solicitud no válido. Códigos posibles: VALIDATION_ERROR",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "402": {
+            "description": "Tarifa notarial impagada. Códigos posibles: NOTARY_FEE_UNPAID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotaryError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "La firma notarial no está habilitada, o se deniega el acceso. Códigos posibles: NOTARY_NOT_ENABLED, INVALID_API_KEY, WORKSPACE_NOT_FOUND, WORKSPACE_DELETED, ACCESS_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Solicitud de firma o notario no encontrado. Códigos posibles: NOTARY_NOT_FOUND, NOT_FOUND (el id de la solicitud de firma no es un UUID)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto. Códigos posibles: NOTARY_AUTHORIZATION_EXISTS, NOTARY_INVALID_STATE, CANCELLED, DECLINED, EXPIRED, ALREADY_SIGNED, NOTARY_NOT_ACTIVE, NOTARY_COMPANY_ACCEPTANCE_REQUIRED, NOTARY_COMMISSION_INVALID, NOTARY_TEST_CERT_REQUIRED, NOTARY_CERTIFICATE_INVALID, NOTARY_ATTESTATION_REQUIRED, IDEMPOTENCY_KEY_REUSED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimitError"
+          },
+          "500": {
+            "description": "Error inesperado del servidor. Códigos posibles: INTERNAL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     }
   }

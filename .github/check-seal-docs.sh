@@ -6,12 +6,23 @@
 # guide header rules. Run from anywhere: bash .github/check-seal-docs.sh
 set -euo pipefail; cd "$(dirname "$0")/.."
 
+release_state="$(python3 -c '
+import json, sys
+version = json.load(open(sys.argv[1]))["current_version"]
+if not isinstance(version, str) or not version.startswith("v"):
+    raise ValueError("invalid current_version")
+parts = [int(part) for part in version[1:].split(".")]
+if len(parts) != 3:
+    raise ValueError("invalid current_version")
+print(version[1:] + "\t" + "v" + ".".join(str(part) for part in parts) + " (latest)")
+' .github/api-reference-history/state.json)" || { echo "could not read .github/api-reference-history/state.json"; exit 1; }
+IFS=$'\t' read -r spec_version version_label <<<"$release_state"
 for f in api-reference/openapi.json api-reference/openapi.es.json api-reference/openapi.fr.json; do
-  [ "$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['info']['version'])" "$f")" = "01.45.00" ] || { echo "version drift in $f"; exit 1; }
+  [ "$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['info']['version'])" "$f")" = "$spec_version" ] || { echo "version drift in $f (expected $spec_version)"; exit 1; }
 done
-python3 - <<'PY' || { echo "docs.json: v1.45.0 (latest) is not the first version in every language"; exit 1; }
-import json; d=json.load(open('docs.json'))
-assert all(l['versions'][0]['version']=='v1.45.0 (latest)' for l in d['navigation']['languages']), 'v1.45.0 (latest) not first'
+python3 - "$version_label" <<'PY' || { echo "docs.json: $version_label is not the first version in every language"; exit 1; }
+import json, sys; d=json.load(open('docs.json')); label=sys.argv[1]
+assert all(l['versions'][0]['version']==label for l in d['navigation']['languages']), f'{label} not first'
 PY
 # Naming rule scoped to the seal pages; historical changelog entries predate the rule and are left as-is.
 ! grep -qi "partner api" guides/organization-seals.mdx es/guides/organization-seals.mdx fr/guides/organization-seals.mdx \

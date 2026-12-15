@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "API Partenaire Firma",
-    "description": "API RESTful pour la signature de documents et la gestion de modèles.\n\n**Authentification** : Tous les endpoints nécessitent une authentification par clé API via l'en-tête `Authorization`. Utilisez votre clé API directement sans préfixe (par exemple, `your-api-key`). Le préfixe Bearer est optionnel mais pas obligatoire.\n\n**Fonctionnalités de sécurité** :\n- Validation des entrées avec des schémas Zod incluant des messages d'erreur détaillés au niveau des champs\n- Jetons JWT signés RSA-256 pour l'accès aux modèles intégrés\n\n**Limitation de débit** : Les limites de débit sont hiérarchisées selon le type d'opération :\n- Opérations de lecture (GET) : 200 requêtes par minute\n- Opérations d'écriture (POST/PUT/PATCH/DELETE) : 120 requêtes par minute\n- Opérations CRUD sur les webhooks : 60 requêtes par minute\n- Test de webhook : 10 requêtes par minute\n- Régénération/expiration de clé API : 1 requête par minute\n- Rotation du secret de webhook : 1 requête par minute\n\nLorsque les limites de débit sont dépassées, l'API renvoie une réponse `429 Too Many Requests` avec les en-têtes suivants :\n- `X-RateLimit-Limit` : Nombre maximal de requêtes par minute pour cet endpoint\n- `X-RateLimit-Remaining` : Requêtes restantes dans la fenêtre actuelle\n- `X-RateLimit-Reset` : Horodatage Unix de la réinitialisation de la limite\n- `Retry-After` : Secondes à attendre avant de pouvoir réessayer\n\n**Gestion des erreurs** : Toutes les erreurs renvoient des réponses JSON structurées avec `error` (message lisible par un humain), `code` (identifiant lisible par une machine) et `details` (erreurs de validation au niveau des champs, le cas échéant).\n\n**Intégration de l'Éditeur de Modèles intégré** : L'Éditeur de Modèles Firma peut être intégré dans votre application à l'aide d'une bibliothèque JavaScript autonome.\n\n```html\n<!-- Charger la bibliothèque de l'Éditeur de Modèles Firma -->\n<script src=\"https://api.firma.dev/functions/v1/embed-proxy/template-editor.js\"></script>\n\n<script>\n// Générer d'abord un jeton JWT via l'API\nfetch('https://api.firma.dev/functions/v1/signing-request-api/generate-template-token', {\n  method: 'POST',\n  headers: {\n    'Authorization': 'YOUR_API_KEY',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n    companies_workspaces_templates_id: 'template-id'\n  })\n})\n.then(res => res.json())\n.then(data => {\n  // Initialiser l'éditeur avec le jeton JWT\n  window.FirmaTemplateEditor.init({\n    container: '#firma-editor-container',\n    jwt: data.token,\n    templateId: 'template-id',\n    theme: 'dark',\n    readOnly: false,\n    onSave: (savedData) => {\n      console.log('Template saved:', savedData);\n    },\n    onError: (error) => {\n      console.error('Editor error:', error);\n    },\n    onLoad: (template) => {\n      console.log('Template loaded:', template);\n    }\n  });\n});\n</script>\n```\n\n**En-tête X-Firma-Deprecation** : Certaines opérations de création de cachet et de mise à jour d'image renvoient un en-tête de réponse `X-Firma-Deprecation` lorsqu'elles sont appelées via l'edge gateway, indiquant que l'opération doit être effectuée sur l'hôte principal de l'API.\n\n**Documents multiples (API 01.39.00, disponible pour toutes les entreprises)** : un modèle ou une demande de signature peut contenir jusqu'à 20 documents. Les routes de la sous-ressource `/documents` et les clés `documents`, `documents_version` et `documents_layout_version` sont servies à toutes les entreprises. Tant que la modification multi-documents est suspendue, les éléments sur le chemin multi-documents en lecture seule conservent les lectures individuelles et les téléchargements de documents (un modèle peut toujours être supprimé), mais les autres modifications répondent `409 MULTI_DOCUMENT_READ_ONLY` ; les éléments sur le chemin à un seul document n'ont ni routes `/documents` (`404 NOT_FOUND`) ni clés de réponse multi-documents, et les réponses de liste et de création omettent ces clés.\n\n**Cachets de modèle à la création (API 01.39.01)** : créer une demande de signature à partir d'un modèle avec `POST /signing-requests` ou `POST /signing-requests/create-and-send` hérite désormais des participants de cachet du modèle, et des champs du modèle qui leur appartiennent, lorsque `seal_participants` est absent ou vaut `null`. Cela change le comportement de v1 sans changement de version ; envoyez `seal_participants: []` pour créer la demande sans cachets. `POST /templates/{id}/duplicate` reporte aussi les participants de cachet du modèle ; consultez cette opération pour voir comment elle gère les versions des cachets et la suspension de la modification multi-documents. `GET /templates/{id}` renvoie `seal_participants`, et `POST /templates` répond `warnings` lorsque son corps contient des clés qu'il ignore.",
-    "version": "01.45.00",
+    "description": "API RESTful pour la signature de documents et la gestion de modèles.\n\n**Authentification** : Tous les endpoints nécessitent une authentification par clé API via l'en-tête `Authorization`. Utilisez votre clé API directement sans préfixe (par exemple, `your-api-key`). Le préfixe Bearer est optionnel mais pas obligatoire. La clé API de l'espace de travail protégé de l'entreprise est la clé API d'administration du compte. Les opérations à l'échelle du compte l'exigent : la création d'espaces de travail ; la modification des informations et du logo de l'entreprise ; les paramètres, les modèles d'e-mail, les conditions du signataire et les domaines d'envoi de l'entreprise ; les webhooks à l'échelle du compte et le secret de webhook de l'entreprise. Pour ces opérations, les clés des autres espaces de travail reçoivent une réponse 403 avec le code PROTECTED_KEY_REQUIRED. GET /company leur renvoie uniquement id, name et language.\n\n**Fonctionnalités de sécurité** :\n- Validation des entrées avec des schémas Zod incluant des messages d'erreur détaillés au niveau des champs\n- Jetons JWT signés RSA-256 pour l'accès aux modèles intégrés\n\n**Limitation de débit** : Les limites de débit sont hiérarchisées selon le type d'opération :\n- Opérations de lecture (GET) : 200 requêtes par minute\n- Opérations d'écriture (POST/PUT/PATCH/DELETE) : 120 requêtes par minute\n- Opérations CRUD sur les webhooks : 60 requêtes par minute\n- Test de webhook : 10 requêtes par minute\n- Régénération/expiration de clé API : 1 requête par minute\n- Rotation du secret de webhook : 1 requête par minute\n\nLorsque les limites de débit sont dépassées, l'API renvoie une réponse `429 Too Many Requests` avec les en-têtes suivants :\n- `X-RateLimit-Limit` : Nombre maximal de requêtes par minute pour cet endpoint\n- `X-RateLimit-Remaining` : Requêtes restantes dans la fenêtre actuelle\n- `X-RateLimit-Reset` : Horodatage Unix de la réinitialisation de la limite\n- `Retry-After` : Secondes à attendre avant de pouvoir réessayer\n\n**Gestion des erreurs** : Toutes les erreurs renvoient des réponses JSON structurées avec `error` (message lisible par un humain), `code` (identifiant lisible par une machine) et `details` (erreurs de validation au niveau des champs, le cas échéant).\n\n**Horodatages** : Chaque champ de réponse documenté avec le format `date-time` est une chaîne de date et d'heure ISO 8601 (RFC 3339) en UTC. La forme du texte varie selon le champ : les fractions de seconde comptent entre zéro et six chiffres, et le fuseau UTC s'écrit `Z` ou `+00:00`. Par exemple, une même réponse peut contenir `2026-09-15T13:12:40.686732+00:00`, `2026-09-15T13:12:41.093+00:00` et `2026-09-16T13:12:41.093Z`. Analysez les horodatages avec un analyseur ISO 8601 standard et ne les comparez pas à une chaîne de format fixe.\n\n**Intégration de l'Éditeur de Modèles intégré** : L'Éditeur de Modèles Firma peut être intégré dans votre application à l'aide d'une bibliothèque JavaScript autonome.\n\n```html\n<!-- Charger la bibliothèque de l'Éditeur de Modèles Firma -->\n<script src=\"https://api.firma.dev/functions/v1/embed-proxy/template-editor.js\"></script>\n\n<script>\n// Générer d'abord un jeton JWT via l'API\nfetch('https://api.firma.dev/functions/v1/signing-request-api/generate-template-token', {\n  method: 'POST',\n  headers: {\n    'Authorization': 'YOUR_API_KEY',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n    companies_workspaces_templates_id: 'template-id'\n  })\n})\n.then(res => res.json())\n.then(data => {\n  // Initialiser l'éditeur avec le jeton JWT\n  window.FirmaTemplateEditor.init({\n    container: '#firma-editor-container',\n    jwt: data.token,\n    templateId: 'template-id',\n    theme: 'dark',\n    readOnly: false,\n    onSave: (savedData) => {\n      console.log('Template saved:', savedData);\n    },\n    onError: (error) => {\n      console.error('Editor error:', error);\n    },\n    onLoad: (template) => {\n      console.log('Template loaded:', template);\n    }\n  });\n});\n</script>\n```\n\n**En-tête X-Firma-Deprecation** : Certaines opérations de création de cachet et de mise à jour d'image renvoient un en-tête de réponse `X-Firma-Deprecation` lorsqu'elles sont appelées via l'edge gateway, indiquant que l'opération doit être effectuée sur l'hôte principal de l'API.\n\n**Documents multiples (API 01.39.00, disponible pour toutes les entreprises)** : un modèle ou une demande de signature peut contenir jusqu'à 20 documents. Les routes de la sous-ressource `/documents` et les clés `documents`, `documents_version` et `documents_layout_version` sont servies à toutes les entreprises. Tant que la modification multi-documents est suspendue, les éléments sur le chemin multi-documents en lecture seule conservent les lectures individuelles et les téléchargements de documents (un modèle peut toujours être supprimé), mais les autres modifications répondent `409 MULTI_DOCUMENT_READ_ONLY` ; les éléments sur le chemin à un seul document n'ont ni routes `/documents` (`404 NOT_FOUND`) ni clés de réponse multi-documents, et les réponses de liste et de création omettent ces clés.\n\n**Cachets de modèle à la création (API 01.39.01)** : créer une demande de signature à partir d'un modèle avec `POST /signing-requests` ou `POST /signing-requests/create-and-send` hérite désormais des participants de cachet du modèle, et des champs du modèle qui leur appartiennent, lorsque `seal_participants` est absent ou vaut `null`. Cela change le comportement de v1 sans changement de version ; envoyez `seal_participants: []` pour créer la demande sans cachets. `POST /templates/{id}/duplicate` reporte aussi les participants de cachet du modèle ; consultez cette opération pour voir comment elle gère les versions des cachets et la suspension de la modification multi-documents. `GET /templates/{id}` renvoie `seal_participants`, et `POST /templates` répond `warnings` lorsque son corps contient des clés qu'il ignore.",
+    "version": "01.45.01",
     "contact": {
       "name": "API Support",
       "url": "https://firma.com/support"
@@ -126,6 +126,20 @@
             "example": {
               "error": "Forbidden",
               "message": "You do not have permission to access this resource"
+            }
+          }
+        }
+      },
+      "ProtectedKeyRequired": {
+        "description": "Accès interdit. L'opération nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail sont refusées avec le code PROTECTED_KEY_REQUIRED.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "This operation requires a protected workspace API key",
+              "code": "PROTECTED_KEY_REQUIRED"
             }
           }
         }
@@ -456,50 +470,48 @@
           },
           "account_owner": {
             "type": "string",
-            "description": "Nom du propriétaire du compte",
+            "description": "Nom du propriétaire du compte. Ce champ est renvoyé uniquement avec la clé API d'administration du compte.",
             "maxLength": 255
           },
           "account_owner_email": {
             "type": "string",
             "format": "email",
-            "description": "Adresse e-mail du propriétaire du compte"
+            "description": "Adresse e-mail du propriétaire du compte. Ce champ est renvoyé uniquement avec la clé API d'administration du compte."
           },
           "website": {
             "type": "string",
             "format": "uri",
-            "description": "URL du site web de l'entreprise",
+            "description": "URL du site web de l'entreprise. Ce champ est renvoyé uniquement avec la clé API d'administration du compte.",
             "nullable": true
           },
           "icon_url": {
             "type": "string",
             "format": "uri",
-            "description": "URL publiquement accessible vers le logo de l'entreprise. Retourne null si aucun logo n'est défini.",
+            "description": "URL publiquement accessible vers le logo de l'entreprise. Retourne null si aucun logo n'est défini. Ce champ est renvoyé uniquement avec la clé API d'administration du compte.",
             "nullable": true,
-            "example": "https://ielmshcswdhuacyjlpiy.supabase.co/functions/v1/logo/company/3feb35a8-5aaf-4603-8b50-acd807176b38"
+            "example": "https://api.firma.dev/functions/v1/logo/company/123e4567-e89b-12d3-a456-426614174000"
           },
           "credits": {
             "type": "integer",
-            "description": "Crédits disponibles pour l'entreprise (lecture seule, géré en interne)",
+            "description": "Crédits disponibles pour l'entreprise (lecture seule, géré en interne). Ce champ est renvoyé uniquement avec la clé API d'administration du compte.",
             "minimum": 0,
             "readOnly": true
           },
           "created_date": {
             "type": "string",
             "format": "date-time",
-            "description": "Timestamp de création du compte entreprise"
+            "description": "Timestamp de création du compte entreprise. Ce champ est renvoyé uniquement avec la clé API d'administration du compte."
           },
           "updated_date": {
             "type": "string",
             "format": "date-time",
-            "description": "Timestamp de dernière mise à jour du compte entreprise"
+            "description": "Timestamp de dernière mise à jour du compte entreprise. Ce champ est renvoyé uniquement avec la clé API d'administration du compte."
           }
         },
         "required": [
           "id",
           "name",
-          "account_owner",
-          "account_owner_email",
-          "created_date"
+          "language"
         ]
       },
       "Workspace": {
@@ -569,7 +581,7 @@
             "format": "uri",
             "description": "URL publiquement accessible vers le logo de l'espace de travail. Retourne le logo propre à l'espace de travail, ou null s'il n'est pas défini (le logo de l'entreprise n'est PAS inclus comme solution de repli dans ce champ).",
             "nullable": true,
-            "example": "https://ielmshcswdhuacyjlpiy.supabase.co/functions/v1/logo/workspace/company-id/workspace-id"
+            "example": "https://api.firma.dev/functions/v1/logo/workspace/123e4567-e89b-12d3-a456-426614174000/223e4567-e89b-12d3-a456-426614174001"
           }
         },
         "required": [
@@ -614,9 +626,8 @@
           },
           "expiration_hours": {
             "type": "integer",
-            "minimum": 1,
             "default": 168,
-            "description": "Nombre d'heures avant l'expiration des demandes de signature créées à partir de ce modèle"
+            "description": "Nombre d'heures avant l'expiration de la demande de signature. Avec 0, la demande n'expire jamais. Les demandes de signature créées à partir de ce modèle utilisent cette valeur."
           },
           "credit_cost": {
             "type": "integer",
@@ -1172,9 +1183,8 @@
           },
           "expiration_hours": {
             "type": "integer",
-            "minimum": 1,
             "default": 168,
-            "description": "Nombre d'heures avant l'expiration de la demande de signature (par défaut : 168 = 7 jours)"
+            "description": "Nombre d'heures avant l'expiration de la demande de signature. Avec 0, la demande n'expire jamais. La valeur par défaut est de 168 heures (7 jours)."
           },
           "expires_at": {
             "type": "string",
@@ -1445,9 +1455,8 @@
           },
           "expiration_hours": {
             "type": "integer",
-            "minimum": 1,
             "default": 168,
-            "description": "Nombre d'heures avant l'expiration de la demande de signature (par défaut : 168 = 7 jours)"
+            "description": "Nombre d'heures avant l'expiration de la demande de signature. Avec 0, la demande n'expire jamais. La valeur par défaut est de 168 heures (7 jours)."
           },
           "template_id": {
             "type": "string",
@@ -1789,7 +1798,7 @@
           },
           "expiration_hours": {
             "type": "integer",
-            "description": "Nombre d'heures avant l'expiration de la demande de signature"
+            "description": "Nombre d'heures avant l'expiration de la demande de signature. Avec 0, la demande n'expire jamais."
           },
           "expires_at": {
             "type": "string",
@@ -3508,9 +3517,9 @@
               },
               "expiration_hours": {
                 "type": "integer",
-                "minimum": 1,
+                "minimum": 0,
                 "default": 168,
-                "description": "Nombre d'heures avant l'expiration de la Demande de Signature (par défaut : 168 = 7 jours)"
+                "description": "Nombre d'heures avant l'expiration de la demande de signature. Avec 0, la demande n'expire jamais. La valeur par défaut est de 168 heures (7 jours)."
               },
               "recipients": {
                 "type": "array",
@@ -3626,8 +3635,8 @@
               },
               "expiration_hours": {
                 "type": "integer",
-                "minimum": 1,
-                "description": "Remplace le nombre d'heures d'expiration du Modèle"
+                "minimum": 0,
+                "description": "Nombre d'heures avant l'expiration de la demande de signature. Avec 0, la demande n'expire jamais. Remplace la valeur d'expiration du modèle."
               },
               "recipients": {
                 "type": "array",
@@ -3751,7 +3760,8 @@
               },
               "expiration_hours": {
                 "type": "integer",
-                "minimum": 1
+                "minimum": 0,
+                "description": "Nombre d'heures avant l'expiration de la demande de signature. Avec 0, la demande n'expire jamais."
               },
               "settings": {
                 "$ref": "#/components/schemas/SigningRequestSettings"
@@ -4741,7 +4751,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Code d'erreur lisible par machine. Codes liés aux cachets : SEALS_DISABLED, SEAL_ALREADY_REVOKED, SEAL_CREATION_DISABLED_EDGE, SEAL_ERASE_NOT_ELIGIBLE, SEAL_IMAGE_INVALID, SEAL_MUTATION_NOT_ALLOWED, SEAL_NOT_FOUND, SEAL_NO_IMAGE_FIELD, SEAL_ORDER_COLLISION, SEAL_PAUSED, SEAL_SCOPE_FORBIDDEN, SEAL_UNAVAILABLE Codes multi-documents : voir MultiDocumentErrorCode (41 codes)."
+            "description": "Code d'erreur lisible par machine. Codes liés aux cachets : SEALS_DISABLED, SEAL_ALREADY_REVOKED, SEAL_CREATION_DISABLED_EDGE, SEAL_ERASE_NOT_ELIGIBLE, SEAL_IMAGE_INVALID, SEAL_MUTATION_NOT_ALLOWED, SEAL_NOT_FOUND, SEAL_NO_IMAGE_FIELD, SEAL_ORDER_COLLISION, SEAL_PAUSED, SEAL_SCOPE_FORBIDDEN, SEAL_UNAVAILABLE Codes multi-documents : voir MultiDocumentErrorCode (41 codes). Codes d'accès : PROTECTED_KEY_REQUIRED."
           },
           "errors": {
             "type": "array",
@@ -5613,7 +5623,7 @@
           },
           "expiration_hours": {
             "type": "integer",
-            "description": "Nombre d'heures avant expiration"
+            "description": "Nombre d'heures avant l'expiration de la demande de signature. Avec 0, la demande n'expire jamais."
           },
           "settings": {
             "$ref": "#/components/schemas/SigningRequestSettings"
@@ -5884,7 +5894,7 @@
               },
               "expiration_hours": {
                 "type": "integer",
-                "description": "Heures avant l'expiration de la demande de signature"
+                "description": "Nombre d'heures avant l'expiration de la demande de signature. Avec 0, la demande n'expire jamais."
               },
               "settings": {
                 "type": "object",
@@ -7421,7 +7431,7 @@
     "/company": {
       "get": {
         "summary": "Récupérer les informations de l'entreprise",
-        "description": "Récupère les informations sur l'entreprise authentifiée",
+        "description": "Récupère les informations sur l'entreprise authentifiée. Avec la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise), la réponse contient tous les champs. Avec la clé de tout autre espace de travail, elle contient uniquement id, name et language.",
         "tags": [
           "Company"
         ],
@@ -7458,23 +7468,55 @@
                 "schema": {
                   "$ref": "#/components/schemas/Company"
                 },
-                "example": {
-                  "id": "123e4567-e89b-12d3-a456-426614174000",
-                  "name": "Acme Corporation",
-                  "language": "en",
-                  "account_owner": "John Doe",
-                  "account_owner_email": "john@acme.com",
-                  "website": "https://acme.com",
-                  "icon_url": "https://acme.com/logo.png",
-                  "credits": 1000,
-                  "created_date": "2024-01-15T10:30:00Z",
-                  "updated_date": "2024-03-20T14:25:00Z"
+                "examples": {
+                  "account_admin_key": {
+                    "summary": "Réponse complète avec la clé API d'administration du compte",
+                    "value": {
+                      "id": "123e4567-e89b-12d3-a456-426614174000",
+                      "name": "Acme Corporation",
+                      "language": "en",
+                      "account_owner": "John Doe",
+                      "account_owner_email": "john@acme.com",
+                      "website": "https://acme.com",
+                      "icon_url": "https://acme.com/logo.png",
+                      "credits": 1000,
+                      "created_date": "2024-01-15T10:30:00.482913+00:00",
+                      "updated_date": "2024-03-20T14:25:07.318+00:00"
+                    }
+                  },
+                  "workspace_key": {
+                    "summary": "Réponse limitée avec la clé API d'un autre espace de travail",
+                    "value": {
+                      "id": "123e4567-e89b-12d3-a456-426614174000",
+                      "name": "Acme Corporation",
+                      "language": "en"
+                    }
+                  }
                 }
               }
             }
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "description": "Accès interdit. L'espace de travail auquel appartient la clé API ne peut pas être utilisé (INVALID_API_KEY, WORKSPACE_NOT_FOUND, WORKSPACE_DELETED ou ACCESS_DENIED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "workspace_deleted": {
+                    "summary": "L'espace de travail de la clé utilisée a été supprimé",
+                    "value": {
+                      "error": "Caller workspace has been deleted",
+                      "code": "WORKSPACE_DELETED"
+                    }
+                  }
+                }
+              }
+            }
           },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
@@ -7491,7 +7533,7 @@
       },
       "put": {
         "summary": "Mettre à jour les informations de l'entreprise",
-        "description": "Met à jour tous les détails de l'entreprise. Il s'agit d'un remplacement complet nécessitant tous les champs sauf icon_url.",
+        "description": "Met à jour tous les détails de l'entreprise. Il s'agit d'un remplacement complet nécessitant tous les champs sauf icon_url. Nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Company"
         ],
@@ -7619,6 +7661,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
           }
@@ -7634,7 +7679,7 @@
       },
       "patch": {
         "summary": "Mettre à jour partiellement les informations de l'entreprise",
-        "description": "Met à jour des champs spécifiques de l'entreprise. Seuls les champs fournis seront mis à jour. Au moins un champ doit être fourni.",
+        "description": "Met à jour des champs spécifiques de l'entreprise. Seuls les champs fournis seront mis à jour. Au moins un champ doit être fourni. Nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Company"
         ],
@@ -7782,6 +7827,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
           }
@@ -7799,7 +7847,7 @@
     "/company/settings": {
       "get": {
         "summary": "Récupérer les paramètres de l'entreprise",
-        "description": "Récupère les paramètres de l'entreprise authentifiée",
+        "description": "Récupère les paramètres de l'entreprise authentifiée. Nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Company"
         ],
@@ -7822,6 +7870,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -7840,7 +7891,7 @@
       },
       "put": {
         "summary": "Mettre à jour les paramètres de l'entreprise",
-        "description": "Met à jour les paramètres de l'entreprise. Seuls les champs fournis seront mis à jour.",
+        "description": "Met à jour les paramètres de l'entreprise. Seuls les champs fournis seront mis à jour. Nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Company"
         ],
@@ -8031,6 +8082,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
           }
@@ -8048,7 +8102,7 @@
     "/company/domains": {
       "get": {
         "summary": "Lister les domaines de l'entreprise",
-        "description": "Lister tous les domaines email configurés pour l'entreprise (domaines sur l'espace de travail protégé/par défaut). Ces domaines sont utilisés comme domaine d'envoi par défaut pour tous les espaces de travail.",
+        "description": "Lister tous les domaines email configurés pour l'entreprise (domaines sur l'espace de travail protégé/par défaut). Ces domaines sont utilisés comme domaine d'envoi par défaut pour tous les espaces de travail. Nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Email Domains"
         ],
@@ -8091,8 +8145,8 @@
                       "verification_status": 2,
                       "domain_status": 1,
                       "is_primary": true,
-                      "date_created": "2024-01-15T10:30:00Z",
-                      "date_changed": "2024-01-16T14:00:00Z"
+                      "date_created": "2024-01-15T10:30:00.527152+00:00",
+                      "date_changed": "2024-01-16T14:00:12.904371+00:00"
                     }
                   ],
                   "workspace_id": "456e4567-e89b-12d3-a456-426614174000"
@@ -8102,6 +8156,9 @@
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
           },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
@@ -8118,7 +8175,7 @@
       },
       "post": {
         "summary": "Ajouter un domaine d'entreprise",
-        "description": "Ajouter un nouveau domaine email pour l'entreprise. Ceci initie le processus de vérification du domaine. Après la création, vous devez :\n1. Ajouter un enregistrement TXT à votre DNS avec le jeton de vérification\n2. Appeler POST /company/domains/{id}/verify-ownership pour vérifier la propriété du domaine\n3. Appeler POST /company/domains/{id}/finalize pour vous enregistrer auprès du fournisseur d'email\n4. Ajouter les enregistrements DNS retournés (SPF, DKIM, etc.)\n5. Appeler POST /company/domains/{id}/verify-dns pour terminer la vérification",
+        "description": "Ajouter un nouveau domaine email pour l'entreprise. Ceci initie le processus de vérification du domaine. Après la création, vous devez :\n1. Ajouter un enregistrement TXT à votre DNS avec le jeton de vérification\n2. Appeler POST /company/domains/{id}/verify-ownership pour vérifier la propriété du domaine\n3. Appeler POST /company/domains/{id}/finalize pour vous enregistrer auprès du fournisseur d'email\n4. Ajouter les enregistrements DNS retournés (SPF, DKIM, etc.)\n5. Appeler POST /company/domains/{id}/verify-dns pour terminer la vérification.\n\nNécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Email Domains"
         ],
@@ -8181,8 +8238,8 @@
                     "domain_status": 0,
                     "is_primary": false,
                     "verification_token": "firma-verify=abc123xyz",
-                    "date_created": "2024-01-15T10:30:00Z",
-                    "date_changed": "2024-01-15T10:30:00Z"
+                    "date_created": "2024-01-15T10:30:00.527152+00:00",
+                    "date_changed": "2024-01-15T10:30:00.527152+00:00"
                   },
                   "verification_instructions": {
                     "record_type": "TXT",
@@ -8221,6 +8278,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
           }
@@ -8238,7 +8298,7 @@
     "/company/domains/{id}": {
       "get": {
         "summary": "Obtenir un domaine d'entreprise",
-        "description": "Récupérer les détails d'un domaine d'entreprise spécifique, y compris le statut de vérification et les enregistrements DNS",
+        "description": "Récupérer les détails d'un domaine d'entreprise spécifique, y compris le statut de vérification et les enregistrements DNS. Nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Email Domains"
         ],
@@ -8273,6 +8333,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -8291,7 +8354,7 @@
       },
       "delete": {
         "summary": "Supprimer un domaine d'entreprise",
-        "description": "Retirer un domaine de l'entreprise. Si le domaine est le domaine principal ou le seul domaine, l'envoi revient à l'entreprise ou à l'expéditeur par défaut.",
+        "description": "Retirer un domaine de l'entreprise. Si le domaine est le domaine principal ou le seul domaine, l'envoi revient à l'entreprise ou à l'expéditeur par défaut. Nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Email Domains"
         ],
@@ -8330,6 +8393,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -8350,7 +8416,7 @@
     "/company/domains/{id}/verify-ownership": {
       "post": {
         "summary": "Vérifier la propriété du domaine",
-        "description": "Vérifier la propriété du domaine en contrôlant l'enregistrement TXT. Appelez ceci après avoir ajouté l'enregistrement TXT de vérification à votre DNS. La propagation DNS peut prendre jusqu'à 48 heures, mais se termine généralement en quelques minutes.",
+        "description": "Vérifier la propriété du domaine en contrôlant l'enregistrement TXT. Appelez ceci après avoir ajouté l'enregistrement TXT de vérification à votre DNS. La propagation DNS peut prendre jusqu'à 48 heures, mais se termine généralement en quelques minutes. Nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Email Domains"
         ],
@@ -8423,6 +8489,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -8443,7 +8512,7 @@
     "/company/domains/{id}/finalize": {
       "post": {
         "summary": "Finaliser la configuration du domaine",
-        "description": "Finaliser la configuration du domaine en l'enregistrant auprès du fournisseur d'email. Ceci retourne les enregistrements DNS (SPF, DKIM, DMARC) qui doivent être ajoutés pour activer l'envoi d'emails. Ne peut être appelé qu'après vérification de la propriété du domaine.",
+        "description": "Finaliser la configuration du domaine en l'enregistrant auprès du fournisseur d'email. Ceci retourne les enregistrements DNS (SPF, DKIM, DMARC) qui doivent être ajoutés pour activer l'envoi d'emails. Ne peut être appelé qu'après vérification de la propriété du domaine. Nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Email Domains"
         ],
@@ -8535,6 +8604,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -8555,7 +8627,7 @@
     "/company/domains/{id}/verify-dns": {
       "post": {
         "summary": "Vérifier les enregistrements DNS",
-        "description": "Vérifier que tous les enregistrements DNS requis (SPF, DKIM, DMARC) sont correctement configurés. Appelez ceci après avoir ajouté tous les enregistrements DNS de l'étape de finalisation. Une fois vérifié, le domaine est prêt à envoyer des emails.",
+        "description": "Vérifier que tous les enregistrements DNS requis (SPF, DKIM, DMARC) sont correctement configurés. Appelez ceci après avoir ajouté tous les enregistrements DNS de l'étape de finalisation. Une fois vérifié, le domaine est prêt à envoyer des emails. Nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Email Domains"
         ],
@@ -8673,6 +8745,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -8693,7 +8768,7 @@
     "/company/domains/{id}/set-primary": {
       "post": {
         "summary": "Définir le domaine principal",
-        "description": "Définir un domaine comme domaine d'envoi principal pour l'entreprise. Seuls les domaines entièrement vérifiés (domain_status=1) peuvent être définis comme principaux.",
+        "description": "Définir un domaine comme domaine d'envoi principal pour l'entreprise. Seuls les domaines entièrement vérifiés (domain_status=1) peuvent être définis comme principaux. Nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Email Domains"
         ],
@@ -8751,6 +8826,9 @@
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
           },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
@@ -8906,16 +8984,16 @@
                       "name": "Sales Workspace",
                       "protected": false,
                       "api_key": "fk_a1b2c3d4e5f6g7h8i9j0",
-                      "created_date": "2024-01-20T09:00:00Z",
-                      "updated_date": "2024-01-20T09:00:00Z"
+                      "created_date": "2024-01-20T09:00:00.198295+00:00",
+                      "updated_date": "2024-01-20T09:00:00.198295+00:00"
                     },
                     {
                       "id": "456e4567-e89b-12d3-a456-426614174000",
                       "name": "Default Workspace",
                       "protected": true,
                       "api_key": "fk_z9y8x7w6v5u4t3s2r1q0",
-                      "created_date": "2024-01-15T10:30:00Z",
-                      "updated_date": "2024-01-15T10:30:00Z"
+                      "created_date": "2024-01-15T10:30:00.482913+00:00",
+                      "updated_date": "2024-01-15T10:30:00.482913+00:00"
                     }
                   ],
                   "pagination": {
@@ -8985,7 +9063,7 @@
       },
       "post": {
         "summary": "Créer un nouvel espace de travail",
-        "description": "Créer un nouvel espace de travail pour l'entreprise authentifiée. Tous les espaces de travail sont créés comme non protégés par défaut. Le statut protégé ne peut être défini que lors de la création du compte d'entreprise.",
+        "description": "Créer un nouvel espace de travail pour l'entreprise authentifiée. Tous les espaces de travail sont créés comme non protégés par défaut. Le statut protégé ne peut être défini que lors de la création du compte d'entreprise. Nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Workspaces"
         ],
@@ -9050,8 +9128,8 @@
                   "name": "Marketing Workspace",
                   "protected": false,
                   "api_key": "fk_m1n2o3p4q5r6s7t8u9v0",
-                  "created_date": "2024-01-25T14:00:00Z",
-                  "updated_date": "2024-01-25T14:00:00Z"
+                  "created_date": "2024-01-25T14:00:00.731846+00:00",
+                  "updated_date": "2024-01-25T14:00:00.731846+00:00"
                 }
               }
             }
@@ -9061,6 +9139,9 @@
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
           },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
@@ -9133,8 +9214,8 @@
                   "name": "Sales Workspace",
                   "protected": false,
                   "api_key": "fk_a1b2c3d4e5f6g7h8i9j0",
-                  "created_date": "2024-01-20T09:00:00Z",
-                  "updated_date": "2024-01-20T09:00:00Z",
+                  "created_date": "2024-01-20T09:00:00.198295+00:00",
+                  "updated_date": "2024-01-20T09:00:00.198295+00:00",
                   "webhook_enabled": false,
                   "webhook_secret": null,
                   "webhook_secret_rotated_at": null,
@@ -9469,14 +9550,14 @@
                 "example": {
                   "new_key": {
                     "api_key": "firma_live_abc123xyz...",
-                    "created_at": "2024-12-17T10:30:00Z"
+                    "created_at": "2024-12-17T10:30:00.264519+00:00"
                   },
                   "key_type": "live",
                   "expiring_keys": [
                     {
                       "id": "old-key-uuid",
                       "api_key": "firma_old456...",
-                      "expires_at": "2024-12-18T10:30:00Z"
+                      "expires_at": "2024-12-18T10:30:00.120Z"
                     }
                   ],
                   "workspace_id": "123e4567-e89b-12d3-a456-426614174000"
@@ -9598,8 +9679,8 @@
                     {
                       "id": "old-key-uuid",
                       "api_key": "firma_old456...",
-                      "original_expires_at": "2024-12-18T10:30:00Z",
-                      "expired_at": "2024-12-17T10:30:00Z"
+                      "original_expires_at": "2024-12-18T10:30:00.12+00:00",
+                      "expired_at": "2024-12-17T10:30:00.847Z"
                     }
                   ],
                   "workspace_id": "123e4567-e89b-12d3-a456-426614174000"
@@ -9816,7 +9897,8 @@
                   },
                   "expiration_hours": {
                     "type": "integer",
-                    "description": "Heures avant l'expiration de la demande de signature",
+                    "minimum": 0,
+                    "description": "Nombre d'heures avant l'expiration de la demande de signature. Avec 0, la demande n'expire jamais. Les demandes de signature créées à partir de ce modèle utilisent cette valeur.",
                     "default": 168,
                     "example": 168
                   },
@@ -10114,8 +10196,8 @@
                       },
                       "expiration_hours": {
                         "type": "integer",
-                        "minimum": 1,
-                        "description": "Heures avant expiration"
+                        "minimum": 0,
+                        "description": "Nombre d'heures avant l'expiration de la demande de signature. Avec 0, la demande n'expire jamais."
                       },
                       "settings": {
                         "type": "object",
@@ -10681,7 +10763,8 @@
                       },
                       "expiration_hours": {
                         "type": "integer",
-                        "minimum": 1
+                        "minimum": 0,
+                        "description": "Nombre d'heures avant l'expiration de la demande de signature. Avec 0, la demande n'expire jamais."
                       },
                       "settings": {
                         "type": "object",
@@ -11487,8 +11570,8 @@
                     "message": "This is a friendly reminder to complete your signature.",
                     "all_users": true,
                     "template_user_id": null,
-                    "created_date": "2024-01-15T10:30:00Z",
-                    "updated_date": "2024-01-15T10:30:00Z"
+                    "created_at": "2024-01-15T10:30:00.482913+00:00",
+                    "updated_at": "2024-01-15T10:30:00.482913+00:00"
                   }
                 ]
               }
@@ -12020,9 +12103,9 @@
                       },
                       "expiration_hours": {
                         "type": "integer",
-                        "minimum": 1,
+                        "minimum": 0,
                         "default": 168,
-                        "description": "Nombre d'heures avant l'expiration de la Demande de Signature (par défaut : 168 = 7 jours)"
+                        "description": "Nombre d'heures avant l'expiration de la demande de signature. Avec 0, la demande n'expire jamais. La valeur par défaut est de 168 heures (7 jours)."
                       },
                       "recipients": {
                         "type": "array",
@@ -12157,8 +12240,8 @@
                       },
                       "expiration_hours": {
                         "type": "integer",
-                        "minimum": 1,
-                        "description": "Remplace le nombre d'heures d'expiration du Modèle"
+                        "minimum": 0,
+                        "description": "Nombre d'heures avant l'expiration de la demande de signature. Avec 0, la demande n'expire jamais. Remplace la valeur d'expiration du modèle."
                       },
                       "recipients": {
                         "type": "array",
@@ -12306,9 +12389,9 @@
                       },
                       "expiration_hours": {
                         "type": "integer",
-                        "minimum": 1,
+                        "minimum": 0,
                         "default": 168,
-                        "description": "Nombre d'heures avant l'expiration de la Demande de Signature (par défaut : 168 = 7 jours)"
+                        "description": "Nombre d'heures avant l'expiration de la demande de signature. Avec 0, la demande n'expire jamais. La valeur par défaut est de 168 heures (7 jours)."
                       },
                       "recipients": {
                         "type": "array",
@@ -12797,9 +12880,9 @@
                   },
                   "expiration_hours": {
                     "type": "integer",
-                    "minimum": 1,
+                    "minimum": 0,
                     "default": 168,
-                    "description": "Nombre d'heures avant l'expiration de la demande de signature (par défaut : 168 = 7 jours)",
+                    "description": "Nombre d'heures avant l'expiration de la demande de signature. Avec 0, la demande n'expire jamais. La valeur par défaut est de 168 heures (7 jours).",
                     "example": 168
                   },
                   "recipients": {
@@ -13284,8 +13367,8 @@
                     "send_cancellation_email": true,
                     "hand_drawn_only": false
                   },
-                  "created_date": "2026-01-12T10:30:00Z",
-                  "sent_date": "2026-01-12T10:30:00Z",
+                  "created_date": "2026-01-12T10:30:00.383592+00:00",
+                  "sent_date": "2026-01-12T10:30:01.214Z",
                   "template_id": null,
                   "first_signer": {
                     "id": "rec456-e89b-12d3-a456-426614174000",
@@ -13635,8 +13718,9 @@
                       },
                       "expiration_hours": {
                         "type": "integer",
-                        "minimum": 1,
-                        "description": "Nouvelles heures d'expiration"
+                        "minimum": 0,
+                        "description": "Nombre d'heures avant l'expiration de la demande de signature. Avec 0, la demande n'expire jamais.",
+                        "maximum": 8760
                       },
                       "settings": {
                         "$ref": "#/components/schemas/SigningRequestSettings",
@@ -14014,7 +14098,8 @@
                           "format": "uri"
                         },
                         "expiration_hours": {
-                          "type": "integer"
+                          "type": "integer",
+                          "description": "Nombre d'heures avant l'expiration de la demande de signature. Avec 0, la demande n'expire jamais."
                         }
                       }
                     },
@@ -14511,7 +14596,7 @@
                       "last_name": "Johnson",
                       "designation": "Signer",
                       "order": 1,
-                      "finished_on": "2024-03-15T14:30:00Z",
+                      "finished_on": "2024-03-15T14:30:00.585+00:00",
                       "declined_on": null,
                       "decline_reason": null,
                       "phone_number": "+1-555-0101",
@@ -14787,8 +14872,8 @@
                     "message": "Please complete your signature at your earliest convenience.",
                     "all_users": false,
                     "template_user_id": "user456-e89b-12d3-a456-426614174000",
-                    "date_created": "2024-03-10T09:00:00Z",
-                    "date_changed": "2024-03-10T09:00:00Z"
+                    "created_at": "2024-03-10T09:00:00.650318+00:00",
+                    "updated_at": "2024-03-10T09:00:00.650318+00:00"
                   }
                 ]
               }
@@ -14943,7 +15028,7 @@
                   "success": true,
                   "message": "Signing request sent successfully",
                   "sentTo": "signer@example.com",
-                  "sentAt": "2024-03-20T10:15:00Z"
+                  "sentAt": "2024-03-20T10:15:00.496Z"
                 }
               }
             }
@@ -15249,7 +15334,7 @@
     "/webhooks": {
       "get": {
         "summary": "Lister les Webhooks",
-        "description": "Récupère une liste paginée des webhooks",
+        "description": "Récupère une liste paginée des webhooks. Sans workspace_id, l'opération s'applique à l'échelle du compte et nécessite la clé API d'administration du compte. Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Webhooks"
         ],
@@ -15437,6 +15522,39 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "description": "Accès interdit. Sans workspace_id, cette opération de webhook s'applique à l'échelle du compte (entreprise) et nécessite la clé API d'administration du compte (PROTECTED_KEY_REQUIRED). Renseignez workspace_id avec l'espace de travail associé à votre clé ou utilisez la clé API d'administration du compte. Si workspace_id désigne un espace de travail auquel votre clé n'a pas accès, l'opération est refusée avec FORBIDDEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "protected_key_required": {
+                    "summary": "Clé API d'administration du compte requise",
+                    "value": {
+                      "error": "This operation requires a protected workspace API key",
+                      "code": "PROTECTED_KEY_REQUIRED"
+                    }
+                  },
+                  "other_company": {
+                    "summary": "L'espace de travail appartient à une autre entreprise",
+                    "value": {
+                      "error": "Access denied",
+                      "code": "FORBIDDEN"
+                    }
+                  },
+                  "other_workspace": {
+                    "summary": "La clé de l'espace de travail ne donne pas accès à un autre espace de travail de l'entreprise",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
           }
@@ -15452,7 +15570,7 @@
       },
       "post": {
         "summary": "Créer un webhook",
-        "description": "Créer un nouveau webhook",
+        "description": "Créer un nouveau webhook. Sans workspace_id, l'opération s'applique à l'échelle du compte et nécessite la clé API d'administration du compte. Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Webhooks"
         ],
@@ -15557,6 +15675,46 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "description": "Accès interdit. Sans workspace_id, cette opération de webhook s'applique à l'échelle du compte (entreprise) et nécessite la clé API d'administration du compte (PROTECTED_KEY_REQUIRED). Renseignez workspace_id avec l'espace de travail associé à votre clé ou utilisez la clé API d'administration du compte. Si workspace_id désigne un espace de travail auquel votre clé n'a pas accès, l'opération est refusée avec FORBIDDEN. Toute création de webhook dans l'espace de travail protégé de l'entreprise est refusée avec PROTECTED_WORKSPACE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "protected_key_required": {
+                    "summary": "Clé API d'administration du compte requise",
+                    "value": {
+                      "error": "This operation requires a protected workspace API key",
+                      "code": "PROTECTED_KEY_REQUIRED"
+                    }
+                  },
+                  "other_company": {
+                    "summary": "L'espace de travail appartient à une autre entreprise",
+                    "value": {
+                      "error": "Access denied",
+                      "code": "FORBIDDEN"
+                    }
+                  },
+                  "protected_workspace": {
+                    "summary": "Création d'un webhook dans l'espace de travail protégé",
+                    "value": {
+                      "error": "Protected workspace cannot be managed via API. Use the dashboard instead.",
+                      "code": "PROTECTED_WORKSPACE"
+                    }
+                  },
+                  "other_workspace": {
+                    "summary": "La clé de l'espace de travail ne donne pas accès à un autre espace de travail de l'entreprise",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
           }
@@ -15574,7 +15732,7 @@
     "/webhooks/{id}": {
       "get": {
         "summary": "Récupérer un webhook",
-        "description": "Récupérer un webhook spécifique par ID",
+        "description": "Récupérer un webhook spécifique par ID. Si le webhook n'appartient à aucun espace de travail, l'opération nécessite la clé API d'administration du compte. Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Webhooks"
         ],
@@ -15626,6 +15784,32 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "description": "Accès interdit. Le webhook n'appartient à aucun espace de travail (il s'applique à l'échelle du compte), l'opération nécessite donc la clé API d'administration du compte (PROTECTED_KEY_REQUIRED). Si le webhook appartient à un autre espace de travail, l'utilisation d'une clé d'espace de travail est refusée avec FORBIDDEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "protected_key_required": {
+                    "summary": "Clé API d'administration du compte requise",
+                    "value": {
+                      "error": "This operation requires a protected workspace API key",
+                      "code": "PROTECTED_KEY_REQUIRED"
+                    }
+                  },
+                  "other_workspace": {
+                    "summary": "La clé de l'espace de travail ne donne pas accès à un autre espace de travail de l'entreprise",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -15644,7 +15828,7 @@
       },
       "put": {
         "summary": "Mettre à jour un webhook",
-        "description": "Mettre à jour un webhook existant",
+        "description": "Mettre à jour un webhook existant. Si le webhook n'appartient à aucun espace de travail, l'opération nécessite la clé API d'administration du compte. Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Webhooks"
         ],
@@ -15751,6 +15935,32 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "description": "Accès interdit. Le webhook n'appartient à aucun espace de travail (il s'applique à l'échelle du compte), l'opération nécessite donc la clé API d'administration du compte (PROTECTED_KEY_REQUIRED). Si le webhook appartient à un autre espace de travail, l'utilisation d'une clé d'espace de travail est refusée avec FORBIDDEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "protected_key_required": {
+                    "summary": "Clé API d'administration du compte requise",
+                    "value": {
+                      "error": "This operation requires a protected workspace API key",
+                      "code": "PROTECTED_KEY_REQUIRED"
+                    }
+                  },
+                  "other_workspace": {
+                    "summary": "La clé de l'espace de travail ne donne pas accès à un autre espace de travail de l'entreprise",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -15769,7 +15979,7 @@
       },
       "delete": {
         "summary": "Supprimer un webhook",
-        "description": "Supprimer (soft delete) un webhook par ID. Ça marque le webhook comme supprimé mais conserve les données.",
+        "description": "Supprimer (soft delete) un webhook par ID. Ça marque le webhook comme supprimé mais conserve les données. Si le webhook n'appartient à aucun espace de travail, l'opération nécessite la clé API d'administration du compte. Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Webhooks"
         ],
@@ -15827,6 +16037,32 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "description": "Accès interdit. Le webhook n'appartient à aucun espace de travail (il s'applique à l'échelle du compte), l'opération nécessite donc la clé API d'administration du compte (PROTECTED_KEY_REQUIRED). Si le webhook appartient à un autre espace de travail, l'utilisation d'une clé d'espace de travail est refusée avec FORBIDDEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "protected_key_required": {
+                    "summary": "Clé API d'administration du compte requise",
+                    "value": {
+                      "error": "This operation requires a protected workspace API key",
+                      "code": "PROTECTED_KEY_REQUIRED"
+                    }
+                  },
+                  "other_workspace": {
+                    "summary": "La clé de l'espace de travail ne donne pas accès à un autre espace de travail de l'entreprise",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -15847,7 +16083,7 @@
     "/webhooks/{id}/test": {
       "post": {
         "summary": "Tester un webhook",
-        "description": "Envoyer un payload de test à l'URL du webhook pour vérifier qu'il fonctionne correctement",
+        "description": "Envoyer un payload de test à l'URL du webhook pour vérifier qu'il fonctionne correctement. Si le webhook n'appartient à aucun espace de travail, l'opération nécessite la clé API d'administration du compte. Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Webhooks"
         ],
@@ -15913,6 +16149,32 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "description": "Accès interdit. Le webhook n'appartient à aucun espace de travail (il s'applique à l'échelle du compte), l'opération nécessite donc la clé API d'administration du compte (PROTECTED_KEY_REQUIRED). Si le webhook appartient à un autre espace de travail, l'utilisation d'une clé d'espace de travail est refusée avec FORBIDDEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "protected_key_required": {
+                    "summary": "Clé API d'administration du compte requise",
+                    "value": {
+                      "error": "This operation requires a protected workspace API key",
+                      "code": "PROTECTED_KEY_REQUIRED"
+                    }
+                  },
+                  "other_workspace": {
+                    "summary": "La clé de l'espace de travail ne donne pas accès à un autre espace de travail de l'entreprise",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -15933,7 +16195,7 @@
     "/webhooks/rotate-secret": {
       "post": {
         "summary": "Faire tourner le secret de signature du webhook",
-        "description": "Génère un nouveau secret de signature de webhook pour l'entreprise. Pendant les 7 jours qui suivent la rotation, Firma signe également les livraisons avec le secret précédent dans `X-Firma-Signature-Old`. Un seul secret précédent est conservé : une nouvelle rotation pendant ces 7 jours le remplace. Un secret peut faire l'objet d'une rotation une fois par heure ; un deuxième appel dans l'heure renvoie `429` avec le code `COOLDOWN_ACTIVE`.",
+        "description": "Génère un nouveau secret de signature de webhook pour l'entreprise. Pendant les 7 jours qui suivent la rotation, Firma signe également les livraisons avec le secret précédent dans `X-Firma-Signature-Old`. Un seul secret précédent est conservé : une nouvelle rotation pendant ces 7 jours le remplace. Un secret peut faire l'objet d'une rotation une fois par heure ; un deuxième appel dans l'heure renvoie `429` avec le code `COOLDOWN_ACTIVE`. Nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Webhooks"
         ],
@@ -15980,6 +16242,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "429": {
             "description": "Période de blocage active : le secret a fait l'objet d'une rotation il y a moins d'une heure (`COOLDOWN_ACTIVE`), ou la limite de débit des requêtes a été dépassée (`RATE_LIMIT_EXCEEDED`)",
             "content": {
@@ -16004,7 +16269,7 @@
     "/webhooks/secret-status": {
       "get": {
         "summary": "Récupérer le statut de rotation du secret du webhook",
-        "description": "Renvoie des infos sur le secret de webhook actuel, incluant le statut de rotation et l'expiration de l'ancien secret le cas échéant.",
+        "description": "Renvoie des infos sur le secret de webhook actuel, incluant le statut de rotation et l'expiration de l'ancien secret le cas échéant. Nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Webhooks"
         ],
@@ -16040,16 +16305,19 @@
                   "$ref": "#/components/schemas/SecretStatusResponse"
                 },
                 "example": {
-                  "created_at": "2025-09-01T10:00:00Z",
-                  "last_rotated_at": "2025-10-16T12:00:00Z",
+                  "created_at": "2025-09-01T10:00:00.227+00:00",
+                  "last_rotated_at": "2025-10-16T12:00:00.552+00:00",
                   "grace_period_active": true,
-                  "grace_period_ends_at": "2025-10-23T12:00:00Z"
+                  "grace_period_ends_at": "2025-10-23T12:00:00.552Z"
                 }
               }
             }
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
           },
           "404": {
             "description": "Aucune configuration de webhook trouvée",
@@ -16130,7 +16398,7 @@
                 },
                 "example": {
                   "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...",
-                  "expires_at": "2024-04-20T10:00:00Z",
+                  "expires_at": "2024-04-20T10:00:00.371Z",
                   "jwt_record_id": "jwt123-e89b-12d3-a456-426614174000"
                 }
               }
@@ -16213,9 +16481,9 @@
                   "$ref": "#/components/schemas/RevokeJWTResponse"
                 },
                 "example": {
-                  "message": "JWT revoked successfully",
+                  "message": "JWT token revoked successfully",
                   "jwt_id": "123e4567-e89b-12d3-a456-426614174000",
-                  "revoked_at": "2024-03-20T16:45:00Z"
+                  "revoked": true
                 }
               }
             }
@@ -16320,7 +16588,7 @@
                 "example": {
                   "jwt": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...",
                   "jwt_id": "jwt123-e89b-12d3-a456-426614174000",
-                  "expires_at": "2024-03-27T10:00:00Z",
+                  "expires_at": "2024-03-27T10:00:00.371Z",
                   "signing_request_id": "123e4567-e89b-12d3-a456-426614174000"
                 }
               }
@@ -16403,9 +16671,9 @@
                   "$ref": "#/components/schemas/RevokeSigningRequestJWTResponse"
                 },
                 "example": {
-                  "message": "JWT revoked successfully",
+                  "message": "JWT token revoked successfully",
                   "jwt_id": "123e4567-e89b-12d3-a456-426614174000",
-                  "revoked_at": "2024-03-20T16:45:00Z"
+                  "revoked": true
                 }
               }
             }
@@ -16796,7 +17064,7 @@
     "/company/email-templates": {
       "get": {
         "summary": "Lister les modèles d'email de l'entreprise",
-        "description": "Récupère tous les modèles d'email personnalisés au niveau de l'entreprise. Les modèles d'entreprise servent de valeurs par défaut pour tous les espaces de travail qui n'ont pas de modèles spécifiques.",
+        "description": "Récupère tous les modèles d'email personnalisés au niveau de l'entreprise. Les modèles d'entreprise servent de valeurs par défaut pour tous les espaces de travail qui n'ont pas de modèles spécifiques. Nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Email Templates"
         ],
@@ -16819,6 +17087,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
           }
@@ -16836,7 +17107,7 @@
     "/company/email-templates/{email_type}": {
       "put": {
         "summary": "Créer ou mettre à jour le modèle d'email de l'entreprise",
-        "description": "Crée ou met à jour un modèle d'email au niveau de l'entreprise pour un type spécifique. Les modèles d'entreprise sont utilisés comme valeurs par défaut pour les espaces de travail sans modèles spécifiques.",
+        "description": "Crée ou met à jour un modèle d'email au niveau de l'entreprise pour un type spécifique. Les modèles d'entreprise sont utilisés comme valeurs par défaut pour les espaces de travail sans modèles spécifiques. Nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Email Templates"
         ],
@@ -16950,6 +17221,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
           }
@@ -16965,7 +17239,7 @@
       },
       "delete": {
         "summary": "Supprimer le modèle d'email de l'entreprise",
-        "description": "Supprime un modèle d'email au niveau de l'entreprise. Les espaces de travail reviendront au modèle par défaut intégré pour ce type.",
+        "description": "Supprime un modèle d'email au niveau de l'entreprise. Les espaces de travail reviendront au modèle par défaut intégré pour ce type. Nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Email Templates"
         ],
@@ -17010,6 +17284,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -17030,7 +17307,7 @@
     "/company/signer-terms": {
       "get": {
         "summary": "Lister les conditions signataire de l'entreprise",
-        "description": "Récupère toutes les conditions signataire au niveau de l'entreprise. Les conditions signataire de l'entreprise servent de valeurs par défaut pour les espaces de travail sans conditions spécifiques.",
+        "description": "Récupère toutes les conditions signataire au niveau de l'entreprise. Les conditions signataire de l'entreprise servent de valeurs par défaut pour les espaces de travail sans conditions spécifiques. Nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Signer Terms"
         ],
@@ -17054,7 +17331,7 @@
             "$ref": "#/components/responses/UnauthorizedError"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenError"
+            "$ref": "#/components/responses/ProtectedKeyRequired"
           },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
@@ -17073,7 +17350,7 @@
     "/company/signer-terms/{language}": {
       "put": {
         "summary": "Créer ou mettre à jour les conditions signataire de l'entreprise",
-        "description": "Crée ou met à jour les conditions signataire au niveau de l'entreprise pour une langue spécifique. La déclaration soumise est nettoyée avant stockage.",
+        "description": "Crée ou met à jour les conditions signataire au niveau de l'entreprise pour une langue spécifique. La déclaration soumise est nettoyée avant stockage. Nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Signer Terms"
         ],
@@ -17153,7 +17430,7 @@
             "$ref": "#/components/responses/UnauthorizedError"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenError"
+            "$ref": "#/components/responses/ProtectedKeyRequired"
           },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
@@ -17170,7 +17447,7 @@
       },
       "delete": {
         "summary": "Supprimer les conditions signataire de l'entreprise",
-        "description": "Supprime les conditions signataire au niveau de l'entreprise pour une langue spécifique.",
+        "description": "Supprime les conditions signataire au niveau de l'entreprise pour une langue spécifique. Nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Signer Terms"
         ],
@@ -17225,7 +17502,7 @@
             "$ref": "#/components/responses/UnauthorizedError"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenError"
+            "$ref": "#/components/responses/ProtectedKeyRequired"
           },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
@@ -18009,8 +18286,8 @@
                       "verification_status": 2,
                       "domain_status": 1,
                       "is_primary": true,
-                      "date_created": "2024-01-15T10:30:00Z",
-                      "date_changed": "2024-01-16T14:00:00Z"
+                      "date_created": "2024-01-15T10:30:00.527152+00:00",
+                      "date_changed": "2024-01-16T14:00:12.904371+00:00"
                     }
                   ],
                   "workspace_id": "456e4567-e89b-12d3-a456-426614174000"
@@ -18114,8 +18391,8 @@
                     "domain_status": 0,
                     "is_primary": false,
                     "verification_token": "firma-verify=abc123xyz",
-                    "date_created": "2024-01-15T10:30:00Z",
-                    "date_changed": "2024-01-15T10:30:00Z"
+                    "date_created": "2024-01-15T10:30:00.527152+00:00",
+                    "date_changed": "2024-01-15T10:30:00.527152+00:00"
                   },
                   "verification_instructions": {
                     "record_type": "TXT",
@@ -20388,7 +20665,7 @@
           "Company"
         ],
         "summary": "Téléverser le logo de l'entreprise",
-        "description": "Téléverse une image de logo pour l'entreprise. Accepte PNG ou JPEG, 2 Mo maximum. Remplace le logo existant, s'il y en a un.",
+        "description": "Téléverse une image de logo pour l'entreprise. Accepte PNG ou JPEG, 2 Mo maximum. Remplace le logo existant, s'il y en a un. Nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "operationId": "uploadCompanyLogo",
         "requestBody": {
           "required": true,
@@ -20423,6 +20700,9 @@
           },
           "400": {
             "description": "Fichier invalide (mauvais format, trop volumineux, ou manquant)"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
           }
         },
         "x-codeSamples": [
@@ -20438,7 +20718,7 @@
           "Company"
         ],
         "summary": "Supprimer le logo de l'entreprise",
-        "description": "Supprime le logo de l'entreprise. Les certificats utiliseront le logo par défaut de Firma.",
+        "description": "Supprime le logo de l'entreprise. Les certificats utiliseront le logo par défaut de Firma. Nécessite la clé API d'administration du compte (la clé API de l'espace de travail protégé de l'entreprise). Les clés des autres espaces de travail reçoivent 403 PROTECTED_KEY_REQUIRED.",
         "operationId": "deleteCompanyLogo",
         "responses": {
           "200": {
@@ -20450,6 +20730,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
           }
         },
         "x-codeSamples": [

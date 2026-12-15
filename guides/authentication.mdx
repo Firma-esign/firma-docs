@@ -16,7 +16,22 @@ All API endpoints require authentication using an API key in the `Authorization`
 
 Your API key authenticates your requests and determines which workspace resources you can access. Each workspace has its own unique API key that you can retrieve via the [Get Workspace](/api-reference/workspaces/get-a-workspace) endpoint.
 
-**Protected Workspace**: Every company account has one protected workspace that cannot be deleted. This protected workspace holds the main API key for your account, which has access to all workspace, API key, company/account, and webhook endpoints. Use this key for account-wide operations or when you need to manage multiple workspaces.
+**Protected Workspace**: Every company account has one protected workspace that cannot be deleted. Its API key is your account admin API key: it has access to all workspace, API key, company/account, and webhook endpoints. Use this key for account-wide operations or when you need to manage multiple workspaces.
+
+### Account-wide operations need the account admin key
+
+The API key of any other workspace acts only inside its own workspace. Account-wide operations answer `403` with code `PROTECTED_KEY_REQUIRED` when you call them with another workspace's key:
+
+- Create a workspace: `POST /workspaces`
+- Company details and settings: `PUT /company`, `PATCH /company`, `POST /company/logo`, `DELETE /company/logo`, `GET /company/settings`, `PUT /company/settings`
+- Company email templates: `GET /company/email-templates`, `PUT /company/email-templates/{email_type}`, `DELETE /company/email-templates/{email_type}`
+- Company signer terms: `GET /company/signer-terms`, `PUT /company/signer-terms/{language}`, `DELETE /company/signer-terms/{language}`
+- Company sending domains: every `/company/domains` endpoint
+- Company webhooks: `GET /webhooks` and `POST /webhooks` without `workspace_id`; `GET /webhooks/{id}`, `PUT /webhooks/{id}`, `DELETE /webhooks/{id}` and `POST /webhooks/{id}/test` for a webhook that belongs to no workspace; `POST /webhooks/rotate-secret`; `GET /webhooks/secret-status`
+
+`GET /company` answers every key of the account. Called with another workspace's key, it returns only `id`, `name` and `language`.
+
+A workspace key keeps full access to its own workspace, including webhooks created with `workspace_id` set to that workspace and the workspace signing secret (`POST /workspaces/{id}/webhooks/rotate-secret`, `GET /workspaces/{id}/webhooks/secret-status`).
 
 ### Test Mode (Live vs Test Keys)
 
@@ -199,6 +214,15 @@ If your API key is missing or invalid, you'll receive a `401 Unauthorized` respo
   "error": "Unauthorized",
   "code": "UNAUTHORIZED",
   "message": "Invalid or missing API key"
+}
+```
+
+If the operation needs the account admin key and you sent another workspace's key, you'll receive a `403 Forbidden` response:
+
+```json
+{
+  "error": "This operation requires a protected workspace API key",
+  "code": "PROTECTED_KEY_REQUIRED"
 }
 ```
 

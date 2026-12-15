@@ -14,6 +14,7 @@ This document provides a detailed changelog of all Firma API versions, documenti
 
 | Version | Date | Release Type | Key Changes |
 |---------|------|--------------|-------------|
+| [v1.45.1](#v1-45-1) | 2026-12-15 | Patch Release | Account-wide operations need the account admin key: `403 PROTECTED_KEY_REQUIRED` for other workspace keys on workspace creation, company details and settings, company email templates and signer terms, company sending domains and company webhooks; `GET /company` returns only `id`, `name` and `language` to other keys; `expiration_hours: 0` means a signing request never expires; the spec states the timestamp format |
 | [v1.45.0](#v1-45-0) | 2026-11-24 | Minor Release | Signature verification frames per signing request: `show_signature_frame` set on create, create-and-send, `PATCH` and `PUT` while the request is a draft and returned by `GET`; `null` uses the workspace value, then the company value; the template response settings schema is named `TemplateResponseSettings` |
 | [v1.43.0](#v1-43-0) | 2026-11-15 | Minor Release | List paging and totals: exact pages and totals on `GET /signing-requests` for status lists with exactly one of `in_progress` or `expired`, `400 VALIDATION_ERROR` when more than 50,000 signing requests would have to be checked; bounce webhook `message` and `sub_type` cleaned; real `workspace.name` in five webhook events; recipient name rules in the editors and `/users` readiness rules; a `PUT` that adds a signer or approver requires `first_name` and an e-mail address |
 | [v1.42.0](#v1-42-0) | 2026-11-12 | Minor Release | Lifecycle refusals: `409 DECLINED` on cancel, `409 DECLINED` and `409 EXPIRED` on resend, `code` on `send` refusals; `GET /signing-requests?status=declined` returns the declined requests; eight webhook event names that Firma.dev never sends are retired, with a `warnings` array on `POST /webhooks` and `PUT /webhooks/{id}`; new event `signing_request.recipient.email_bounced`; `all_complete` is `true` only when every signer and approver has finished; fuller `signing_request.viewed` and `signing_request.completed` payloads |
@@ -73,6 +74,48 @@ This document provides a detailed changelog of all Firma API versions, documenti
 | [v01.01.00](#v01-01-00) | — | Minor Release | Template CRUD, API Key Management, Comprehensive Updates |
 | [v01.00.02](#v01-00-02) | — | Patch Release | Custom Fields API |
 | [v01.00.01](#v01-00-01) | — | Initial Release | Core API Features |
+
+---
+
+## v1.45.1
+
+**Release Date:** December 15, 2026
+
+**Release Type:** Patch Release
+
+**OpenAPI Spec:** [Download v1.45.1 spec](/api-reference/v01.45.01/openapi-v01.45.01.json)
+
+### Account-wide operations need the account admin key
+
+Account-wide operations now require the API key of your company's protected workspace, your account admin API key. Called with the key of any other workspace, they answer `403` with code `PROTECTED_KEY_REQUIRED`:
+
+- `POST /workspaces`
+- `PUT /company`, `PATCH /company`, `POST /company/logo`, `DELETE /company/logo`, `GET /company/settings`, `PUT /company/settings`
+- `GET /company/email-templates`, `PUT /company/email-templates/{email_type}`, `DELETE /company/email-templates/{email_type}`
+- `GET /company/signer-terms`, `PUT /company/signer-terms/{language}`, `DELETE /company/signer-terms/{language}`
+- every `/company/domains` endpoint
+- company webhooks: `GET /webhooks` and `POST /webhooks` without `workspace_id`; `GET`, `PUT` and `DELETE /webhooks/{id}` and `POST /webhooks/{id}/test` for a webhook that belongs to no workspace; `POST /webhooks/rotate-secret`; `GET /webhooks/secret-status`
+
+`GET /company` still answers every key of the account. Called with another workspace's key, it returns only `id`, `name` and `language`.
+
+A workspace key keeps full access to its own workspace, including webhooks created with `workspace_id` set to that workspace. See [Account-wide operations need the account admin key](/guides/authentication#account-wide-operations-need-the-account-admin-key).
+
+### Signing requests that never expire
+
+`expiration_hours` accepts `0` on templates and signing requests: the signing request never expires. Before, the minimum was `1`. A value below `0` is refused with `400`.
+
+- `GET /signing-requests/{id}` returns `expires_at: null` for a request that never expires, and it is never reported as expired.
+- A reminder with `hours_before_expiration` needs an expiration. On `POST /signing-requests/create-and-send` with `expiration_hours: 0`, such a reminder is not created and the response carries a warning; the request is still sent.
+
+### Timestamp format
+
+The spec now states the timestamp format: every response field documented as `date-time` is ISO 8601 in UTC, with zero to six fraction digits and the zone written `Z` or `+00:00`. The example timestamps, the two JWT revoke examples and the date keys of the reminder examples now match what the API returns.
+
+### Migration notes
+
+- If you call one of the operations above with a key that is not your protected workspace's key, use your account admin API key instead. For webhooks, you can also set `workspace_id` to the workspace of your key.
+- If your integration treated `expiration_hours` as at least `1`, allow `0` and `expires_at: null`.
+- If you read `account_owner`, `account_owner_email`, `website`, `icon_url`, `credits`, `created_date` or `updated_date` from `GET /company`, call it with your account admin API key.
 
 ---
 

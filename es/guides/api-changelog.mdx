@@ -14,6 +14,7 @@ Este documento ofrece un registro de cambios detallado de todas las versiones de
 
 | Versión | Fecha | Tipo de Versión | Cambios Clave |
 |---------|------|--------------|-------------|
+| [v1.45.1](#v1-45-1) | 2026-12-15 | Versión de parche | Las operaciones a nivel de cuenta requieren la clave API de administración de la cuenta. La API devuelve `403 PROTECTED_KEY_REQUIRED` a las claves de otros espacios de trabajo al crear espacios de trabajo o al gestionar los datos y la configuración, las plantillas de correo electrónico, los términos del firmante, los dominios de envío y los webhooks de la empresa. `GET /company` solo devuelve `id`, `name` y `language` a las demás claves. Con `expiration_hours: 0`, la solicitud de firma nunca expira. La especificación indica el formato de las marcas de tiempo. |
 | [v1.45.0](#v1-45-0) | 2026-11-24 | Versión menor | Marcos de verificación de firma por solicitud de firma: `show_signature_frame` se configura al crear, en create-and-send, con `PATCH` y con `PUT` mientras la solicitud es un borrador, y `GET` lo devuelve; `null` usa el valor del espacio de trabajo y luego el de la empresa; el esquema de configuración de la respuesta de plantilla se llama `TemplateResponseSettings` |
 | [v1.43.0](#v1-43-0) | 2026-11-15 | Versión menor | Paginación y totales de la lista: páginas y totales exactos en `GET /signing-requests` para las listas de estados que incluyen exactamente uno de `in_progress` o `expired`, `400 VALIDATION_ERROR` cuando habría que comprobar más de 50.000 solicitudes de firma; `message` y `sub_type` del webhook de rebote limpiados; `workspace.name` real en cinco eventos de webhook; reglas de nombres de destinatarios en los editores y reglas de preparación de `/users`; un `PUT` que añade un firmante o aprobador requiere `first_name` y una dirección de correo electrónico |
 | [v1.42.0](#v1-42-0) | 2026-11-12 | Versión menor | Rechazos del ciclo de vida: `409 DECLINED` al cancelar, `409 DECLINED` y `409 EXPIRED` al reenviar, `code` en los rechazos de `send`; `GET /signing-requests?status=declined` devuelve las solicitudes rechazadas; se retiran ocho nombres de eventos de webhook que Firma.dev nunca envía, con un array `warnings` en `POST /webhooks` y `PUT /webhooks/{id}`; nuevo evento `signing_request.recipient.email_bounced`; `all_complete` es `true` solo cuando todos los firmantes y aprobadores han terminado; payloads más completos de `signing_request.viewed` y `signing_request.completed` |
@@ -72,6 +73,48 @@ Este documento ofrece un registro de cambios detallado de todas las versiones de
 | [v01.01.00](#v01-01-00) | — | Versión Menor | CRUD de plantillas, gestión de claves API, actualizaciones completas |
 | [v01.00.02](#v01-00-02) | — | Versión de Parche | API de campos personalizados |
 | [v01.00.01](#v01-00-01) | — | Versión Inicial | Funcionalidades principales de la API |
+
+---
+
+## v1.45.1
+
+**Fecha de lanzamiento:** 15 de diciembre de 2026
+
+**Tipo de lanzamiento:** Versión de parche
+
+**Especificación OpenAPI:** [Descargar la especificación v1.45.1](/api-reference/v01.45.01/openapi-v01.45.01.es.json)
+
+### Las operaciones a nivel de cuenta requieren la clave API de administración de la cuenta
+
+Las operaciones a nivel de cuenta ahora requieren la clave API del espacio de trabajo protegido de tu empresa, que es tu clave API de administración de la cuenta. Si las llamas con la clave de cualquier otro espacio de trabajo, responden con `403` y el código `PROTECTED_KEY_REQUIRED`:
+
+- `POST /workspaces`
+- `PUT /company`, `PATCH /company`, `POST /company/logo`, `DELETE /company/logo`, `GET /company/settings`, `PUT /company/settings`
+- `GET /company/email-templates`, `PUT /company/email-templates/{email_type}`, `DELETE /company/email-templates/{email_type}`
+- `GET /company/signer-terms`, `PUT /company/signer-terms/{language}`, `DELETE /company/signer-terms/{language}`
+- Todos los endpoints de `/company/domains`
+- Webhooks de empresa. Las operaciones `GET /webhooks` y `POST /webhooks` sin `workspace_id`; `GET`, `PUT` y `DELETE /webhooks/{id}` y `POST /webhooks/{id}/test` para un webhook que no pertenece a ningún espacio de trabajo; `POST /webhooks/rotate-secret`; `GET /webhooks/secret-status`
+
+`GET /company` sigue respondiendo a todas las claves de la cuenta. Si lo llamas con la clave de otro espacio de trabajo, solo devuelve `id`, `name` y `language`.
+
+Una clave de espacio de trabajo conserva el acceso completo a su propio espacio, incluidos los webhooks creados con `workspace_id` configurado para ese espacio. Consulta [Las operaciones a nivel de cuenta requieren la clave API de administración de la cuenta](/es/guides/authentication#las-operaciones-a-nivel-de-cuenta-requieren-la-clave-api-de-administración-de-la-cuenta).
+
+### Solicitudes de firma que nunca expiran
+
+`expiration_hours` acepta `0` en plantillas y solicitudes de firma. Con ese valor, la solicitud de firma nunca expira. Antes, el mínimo era `1`. Los valores inferiores a `0` se rechazan con `400`.
+
+- `GET /signing-requests/{id}` devuelve `expires_at: null` si la solicitud nunca expira y nunca la marca como expirada.
+- Un recordatorio con `hours_before_expiration` requiere que la solicitud pueda expirar. Si llamas a `POST /signing-requests/create-and-send` con `expiration_hours: 0`, el recordatorio no se crea y la respuesta incluye una advertencia. La solicitud se envía de todos modos.
+
+### Formato de las marcas de tiempo
+
+La especificación ahora indica el formato de las marcas de tiempo. Todos los campos de respuesta documentados como `date-time` usan ISO 8601 en UTC, con entre cero y seis dígitos en la fracción de segundo y la zona indicada como `Z` o `+00:00`. Las marcas de tiempo de los ejemplos, los dos ejemplos de revocación de JWT y las claves de fecha de los ejemplos de recordatorios coinciden ahora con lo que devuelve la API.
+
+### Notas de migración
+
+- Si llamas a una de las operaciones anteriores con la clave de otro espacio de trabajo, usa tu clave API de administración de la cuenta. En el caso de los webhooks, también puedes configurar `workspace_id` con el espacio de trabajo de tu clave.
+- Si tu integración asumía que `expiration_hours` era como mínimo `1`, admite `0` y `expires_at: null`.
+- Si lees `account_owner`, `account_owner_email`, `website`, `icon_url`, `credits`, `created_date` o `updated_date` de la respuesta de `GET /company`, llama al endpoint con tu clave API de administración de la cuenta.
 
 ---
 

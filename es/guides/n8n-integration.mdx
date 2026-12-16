@@ -1,42 +1,227 @@
 ---
 title: "n8n"
-description: "Agrega firmas electrónicas legalmente vinculantes a cualquier flujo de trabajo de n8n usando el nodo comunitario de Firma o el nodo HTTP Request."
+description: "Agrega firmas electrónicas legalmente vinculantes a cualquier flujo de trabajo de n8n con el nodo comunitario de Firma o el nodo HTTP Request."
 ---
 
-Agrega firmas electrónicas legalmente vinculantes a cualquier flujo de trabajo de n8n. Coloca un nodo HTTP Request, almacena tu Clave API de Firma como una credencial Header Auth una sola vez y llama a la API de Firma desde cualquier flujo de trabajo. Esta guía cubre tres rutas de integración:
+Agrega firmas electrónicas legalmente vinculantes a cualquier flujo de trabajo de n8n. El **nodo comunitario de Firma** (`n8n-nodes-firma`) te ofrece un nodo específico de Firma con 96 operaciones, un nodo trigger que gestiona los webhooks automáticamente y un tipo de credencial nativo. Esta guía cubre tres rutas de integración:
 
-1. **Nodo HTTP Request** (por flujo de trabajo) — Llama a la API REST de Firma directamente desde cualquier flujo de trabajo usando una credencial Header Auth reutilizable. La ruta principal para la mayoría de los casos de uso.
-2. **Trigger de Webhook** — Recibe eventos de webhook de Firma (por ejemplo, `signing_request.completed`) y continúa el flujo de trabajo cuando se firman los documentos.
-3. **Herramienta de AI Agent** — Expone Firma como una herramienta para un AI Agent de n8n para que pueda enviar Solicitudes de Firma de forma autónoma desde instrucciones en lenguaje natural.
+1. **Nodo Firma** (recomendado). Selecciona un recurso y una operación en los menús desplegables. El nodo incluye campos para los destinatarios, la configuración y las fuentes de documentos.
+2. **Nodo Firma Trigger**. Registra automáticamente un webhook en Firma cuando activas el flujo de trabajo. Inicia un flujo de trabajo cuando ocurre un evento de Firma (por ejemplo, `signing_request.completed`).
+3. **Herramienta para AI Agent**. El nodo Firma funciona como herramienta nativa para los agentes de IA de n8n, de modo que el agente puede enviar solicitudes de firma de forma autónoma a partir de instrucciones en lenguaje natural.
+
+Si prefieres prescindir de los nodos comunitarios, consulta [Usar el nodo HTTP Request como alternativa](#usar-el-nodo-http-request-como-alternativa) al final de esta guía.
+
+Esta guía describe la versión 0.2.0 del nodo. Para actualizar un nodo instalado, ve a **Settings > Community Nodes** en n8n.
 
 ## Requisitos previos
 
-- Una [cuenta de Firma](https://app.firma.dev) con una Clave API
-- Una instancia de n8n (Cloud o autoalojada, v1.0+). La Ruta 3 (herramienta de AI Agent) requiere n8n v1.47+
-- Al menos una Plantilla de Firma con campos de firma configurados
+- Una [cuenta de Firma](https://app.firma.dev) con una clave API
+- Una instancia de n8n (Cloud o autoalojada, v1.0+). La ruta 3 (herramienta para AI Agent) requiere n8n v1.47+
+- Al menos una plantilla de Firma con campos de firma configurados
 
-## Ruta 1: Nodo HTTP Request
+## Instalar el nodo comunitario
 
-Este es el enfoque más sencillo. Almacenas tu Clave API de Firma una vez como credencial, y luego cualquier nodo HTTP Request en cualquier flujo de trabajo puede usarla.
+### Desde la configuración
 
-### Paso 1: Crear una credencial Header Auth
+1. En n8n, ve a **Settings > Community Nodes**
+2. Haz clic en **Install**
+3. Escribe `n8n-nodes-firma`
+4. Acepta los riesgos y haz clic en **Install**
+
+### Desde el editor de flujos de trabajo
+
+También puedes instalar el nodo sin salir de tu flujo de trabajo:
+
+1. Abre cualquier flujo de trabajo y haz clic en **+** para agregar un nodo
+2. Busca **Firma** en el panel de búsqueda de nodos
+3. Si el nodo aún no está instalado, n8n lo muestra en **Community Nodes** en los resultados de búsqueda, con la opción **Install**
+4. Selecciónalo para instalarlo y agregarlo a tu flujo de trabajo en un solo paso
+
+Después de la instalación, los nodos **Firma** y **Firma Trigger** aparecen en el panel de nodos.
+
+<Note>
+  Si usas una instancia autoalojada de n8n, también puedes instalar el nodo manualmente con `cd ~/.n8n/nodes && npm install n8n-nodes-firma` y después reiniciar n8n.
+</Note>
+
+## Configurar las credenciales
 
 1. En el editor de n8n, haz clic en el icono de **Credentials** en la barra lateral izquierda
-2. Haz clic en **Add Credential**
-3. Busca y selecciona **Header Auth**
-4. Configura los campos:
-   - **Name (nombre de credencial):** `Firma API`
-   - **Name (header):** `Authorization`
-   - **Value:** pega tu Clave API de Firma
+2. Haz clic en **Add Credential** y busca **Firma API**
+3. Configura los campos:
+   - **API Key:** pega tu clave API de Firma. La clave principal de tu cuenta está en la página **Panel**. Las claves live y test de cada espacio de trabajo están en su pestaña **Información**.
+   - **Webhook Secret** (opcional): pega tu secret de firma de webhooks si vas a usar el nodo Firma Trigger con validación de firma. Firma genera un secret automáticamente cuando habilitas los webhooks para tu espacio de trabajo o empresa. Para encontrarlo, ve a **Configuración del espacio de trabajo > Webhooks** (o **Configuración de Empresa > Webhooks**) y copia el secret con los controles para mostrarlo y copiarlo. Si más adelante necesitas rotar el secret, haz clic en **Regenerar**. El secret anterior conserva su validez durante un período de gracia de 7 días. Consulta la [guía de webhooks](/es/guides/webhooks) para ver la configuración completa.
+4. Deja **Environment** en **Production**, salvo que te conectes a una instancia autoalojada o de preproducción
 5. Haz clic en **Save**
 
 <Warning>
-  n8n cifra las credenciales usando el `N8N_ENCRYPTION_KEY` de tu instancia. Nunca pegues tu Clave API directamente en los campos del nodo HTTP Request. Siempre refiérela a través de la credencial para que no aparezca en el JSON exportado del flujo de trabajo.
+  n8n cifra las credenciales con el `N8N_ENCRYPTION_KEY` de tu instancia. Nunca pegues tu clave API directamente en los campos del nodo. Haz referencia a ella siempre mediante la credencial para que no aparezca en el JSON exportado del flujo de trabajo.
 </Warning>
 
-### Paso 2: Enviar una Solicitud de Firma con el nodo HTTP Request
+## Ruta 1: nodo Firma
 
-Agrega un nodo **HTTP Request** a tu flujo de trabajo y configúralo para llamar al endpoint `create-and-send` de Firma, que crea y envía una Solicitud de Firma desde una Plantilla en una sola llamada a la API:
+El nodo Firma te permite interactuar con la API de Firma mediante menús desplegables, sin configurar manualmente las solicitudes HTTP.
+
+### Enviar una solicitud de firma desde una plantilla
+
+1. Agrega un nodo **Firma** a tu flujo de trabajo
+2. Selecciona tu credencial **Firma API**
+3. Configura **Resource** como **Signing Request** y **Operation** como **Create and Send**
+4. Completa estos campos:
+   - **Name:** un nombre para la solicitud de firma (por ejemplo, `{{ $json.contract_name }}`)
+   - **Document Source:** Template
+   - **Template ID:** el ID de tu plantilla de Firma
+5. En **Recipients**, haz clic en **Add Recipient** y completa estos campos:
+   - **Email:** `{{ $json.signer_email }}`
+   - **First Name:** `{{ $json.signer_first_name }}`
+   - **Designation:** Signer
+   - **Order:** 1
+6. Si lo necesitas, despliega **Additional Fields** para configurar el idioma o la expiración y **Settings** para controlar los permisos de descarga, la verificación por OTP o las notificaciones por correo electrónico
+
+El nodo crea y envía la solicitud de firma en una sola llamada atómica. La salida incluye el `id` de la nueva solicitud de firma para usarlo en los nodos posteriores.
+
+### Crear un borrador y enviarlo después de la aprobación
+
+Si necesitas que alguien revise la solicitud antes de enviarla, sigue estos pasos:
+
+1. Usa la operación **Create** (crea un borrador sin enviarlo)
+2. Agrega un nodo **Wait** de n8n o un nodo de aprobación en medio del flujo de trabajo
+3. Usa la operación **Send** en un nodo posterior y pásale el ID de la solicitud de firma que obtuviste en el paso Create
+
+### Otras operaciones comunes
+
+| Operación | Qué hace |
+|---|---|
+| **List** | Obtiene todas las solicitudes de firma con filtros (estado, intervalo de fechas, correo electrónico del firmante). Activa **Return All** para paginar automáticamente. |
+| **Get** | Obtiene una sola solicitud de firma por ID |
+| **Download** | Obtiene una URL de descarga firmada para el documento completado |
+| **Cancel** | Cancela una solicitud de firma en curso |
+| **Get Audit** | Obtiene el registro de auditoría de una solicitud de firma |
+| **Get Users** | Lista todos los destinatarios y su estado de firma |
+| **Upload** (Document) | Sube un PDF o DOCX de hasta 50 MB y obtén un ID de carga. Úsalo en **Uploaded Document IDs** en la operación Create o en una plantilla. **Add Document** usa el ID de carga de un PDF |
+| **Add Document**, **Reorder Documents**, **Update Document**, **Remove Document** | Gestiona los documentos de una solicitud de firma o plantilla que contiene varios documentos |
+
+El nodo admite 10 recursos (Signing Request, Template, Document, Organization Seal, Webhook, Workspace, Company, Domain, Email Template, JWT) con un total de 96 operaciones. Consulta la lista completa en la [referencia de la API](/es/api-reference).
+
+Una solicitud de firma creada desde una plantilla hereda los sellos de organización de esa plantilla. Para crearla sin ellos, activa **Create Without Template Seals**.
+
+<Warning>
+  **Desactiva Retry On Fail para las operaciones de escritura.** Los endpoints de escritura de Firma (Create, Create and Send, Send, Resend) no admiten una clave de idempotencia. Reintentar automáticamente estas operaciones puede crear solicitudes de firma duplicadas con validez legal. En la configuración del nodo, pon **Retry On Fail** en **off** para los flujos de trabajo que usen estas operaciones.
+</Warning>
+
+### Conectar el nodo a un trigger
+
+Conecta el nodo Firma al trigger anterior que inicia tu flujo de trabajo. Puedes partir de uno de estos patrones:
+
+- **Form Trigger** > Firma. Un cliente completa un formulario de n8n y el flujo de trabajo le envía de inmediato un contrato para firmar
+- **Webhook Trigger** > Firma. Tu aplicación envía un POST a un webhook de n8n cuando se cierra una oportunidad y n8n dispara la solicitud de firma
+- **Schedule Trigger** > consulta de base de datos > Firma. Se envía automáticamente cada noche un lote de contratos de renovación
+
+## Ruta 2: nodo Firma Trigger
+
+El nodo Firma Trigger inicia un flujo de trabajo cuando ocurre un evento de Firma. A diferencia del nodo genérico Webhook, registra y elimina automáticamente el webhook en Firma cuando activas o desactivas el flujo de trabajo, respectivamente.
+
+### Configurar un trigger
+
+1. Crea un flujo de trabajo y agrega un nodo **Firma Trigger** como trigger
+2. Selecciona tu credencial **Firma API**
+3. En **Events**, selecciona los eventos que quieres recibir (por ejemplo, `Signing Request Completed`, `Signing Request Recipient Declined`)
+4. Configura **Workspace ID** con el ID del espacio de trabajo asociado a tu clave API. Déjalo vacío solo si la credencial usa tu clave API de administración de la cuenta (la clave del espacio de trabajo protegido). En ese caso, el webhook abarca toda la cuenta. Con cualquier otra clave, dejar **Workspace ID** vacío provoca un error `403 PROTECTED_KEY_REQUIRED`.
+5. Activa el flujo de trabajo
+
+Cuando activas el flujo de trabajo, el nodo trigger crea automáticamente un webhook en tu cuenta de Firma que apunta a la URL de producción de n8n. Cuando desactivas el flujo, elimina el webhook. Si queda un webhook huérfano de una activación anterior, el nodo lo detecta y lo reutiliza.
+
+### Eventos disponibles
+
+El trigger muestra 34 eventos de webhook. Firma envía 26 de ellos:
+
+- **Solicitud de firma**: creada, enviada, visualizada, completada, expirada, cancelada, eliminada, actualizada, certificado generado, recordatorio enviado
+- **Destinatarios**: firma completada, firma rechazada, identidad modificada
+- **Sellos en solicitudes de firma**: sello aplicado, sello en pausa, sello reasignado
+- **Sellos de organización**: creados, actualizados, eliminados, borrados
+- **Plantillas**: actualizadas, usadas
+- **Espacios de trabajo**: creados, actualizados
+- **Dominios**: verificados, verificación fallida
+
+Los otros 8 aparecen marcados como **(Not Sent)** en la lista. Firma.dev ya no acepta los nombres de los eventos retirados (`signing_request.field.filled`, `signing_request.document.updated`, `signing_request.recipient.added`, `signing_request.recipient.updated`, `template.created`, `template.deleted`, `template.field.added`, `workspace.deleted`). Si una suscripción incluye esos nombres, Firma los elimina de la suscripción y agrega una entrada en `warnings`. Si el trigger de un flujo de trabajo solo tiene seleccionados eventos retirados, el flujo no se puede activar hasta que actualices la selección de eventos del nodo.
+
+### Ramificar por tipo de evento
+
+Agrega un nodo **Switch** después de Firma Trigger para enrutar los eventos según `{{ $json.type }}`. Una configuración habitual asocia cada evento con las acciones siguientes:
+
+- `signing_request.completed` > actualizar un registro en tu CRM, enviar un correo de confirmación, iniciar el aprovisionamiento
+- `signing_request.recipient.declined` > avisar al equipo de ventas
+- `signing_request.expired` > reenviar la solicitud o marcar la oportunidad como perdida
+
+Para archivar el documento firmado, agrega un nodo Firma después de Switch que use la operación **Download** con el ID de la solicitud de firma incluido en el payload del trigger.
+
+### Validación de firma
+
+Si agregaste un **Webhook Secret** a tu credencial Firma API, el nodo trigger valida automáticamente el encabezado `X-Firma-Signature` mediante HMAC-SHA256. También admite `X-Firma-Signature-Old` durante los períodos de gracia de la rotación del secret. Se rechazan los eventos sin firma o con una firma inválida.
+
+### HTTPS obligatorio
+
+La API de webhooks de Firma requiere que las URL usen HTTPS. n8n Cloud se encarga de ello automáticamente. Para las instancias autoalojadas, usa un proxy inverso con TLS o, durante el desarrollo, un servicio de túnel:
+
+```bash
+# Using cloudflared
+cloudflared tunnel --url http://localhost:5678
+
+# Using ngrok
+ngrok http 5678
+```
+
+<Warning>
+  Firma controla la entrega de webhooks mediante interruptores maestros a nivel de empresa y de espacio de trabajo. Si el trigger se activa pero nunca recibe eventos, confirma en el panel de Firma que los webhooks están habilitados para tu espacio de trabajo (**Configuración del espacio de trabajo > Webhooks**). El botón **Probar Endpoint** de cada webhook omite el interruptor maestro, por lo que una prueba exitosa no garantiza que se entreguen los eventos reales.
+</Warning>
+
+## Ruta 3: Firma como herramienta para el AI Agent de n8n
+
+El nodo Firma tiene `usableAsTool` habilitado, por lo que funciona de forma nativa como herramienta del nodo **AI Agent** de n8n. El agente puede consultar plantillas, crear solicitudes de firma, comprobar su estado y más a partir de instrucciones en lenguaje natural.
+
+1. En tu flujo de trabajo de AI Agent, agrega un nodo **Firma** como entrada de herramienta del agente
+2. Selecciona tu credencial **Firma API**
+3. Elige el recurso y la operación que quieres poner a disposición del agente (por ejemplo, **Signing Request > Create and Send**)
+
+Para que el agente pueda realizar más tareas, agrega varios nodos Firma como herramientas con operaciones distintas:
+
+- Uno para **Template > List** (para que el agente encuentre la plantilla adecuada)
+- Uno para **Signing Request > Create and Send** (para que pueda enviar documentos)
+- Uno para **Signing Request > Get** (para que pueda comprobar el estado)
+
+El agente decide cuándo llamar a cada herramienta según el contexto de la conversación.
+
+## Firma incrustada
+
+Si al final de tu flujo de trabajo el firmante completa el documento dentro de otra aplicación en lugar de hacerlo por correo electrónico, obtén el `signing_request_user_id` del destinatario de la respuesta de la API e incrusta la interfaz de firma de Firma en un iframe:
+
+```html
+<iframe
+  src="https://app.firma.dev/signing/{signing_request_user_id}"
+  style="width:100%;height:900px;border:0;"
+  allow="camera;microphone;clipboard-write"
+  title="Document Signing"
+></iframe>
+```
+
+Consulta la [guía de firma incrustable](/es/guides/embeddable-signing) para ver la configuración completa y las buenas prácticas de seguridad.
+
+## Usar el nodo HTTP Request como alternativa
+
+Si prefieres prescindir de los nodos comunitarios, puedes llamar directamente a la API de Firma con el nodo HTTP Request y una credencial Header Auth.
+
+### Crear una credencial Header Auth
+
+1. En el editor de n8n, haz clic en el icono de **Credentials** en la barra lateral izquierda
+2. Haz clic en **Add Credential** y busca **Header Auth**
+3. Configura los campos:
+   - **Name (nombre de la credencial):** `Firma API`
+   - **Name (encabezado):** `Authorization`
+   - **Value:** pega tu clave API de Firma
+4. Haz clic en **Save**
+
+### Enviar una solicitud de firma
+
+Agrega un nodo **HTTP Request** y configúralo así:
 
 | Campo | Valor |
 |---|---|
@@ -44,12 +229,12 @@ Agrega un nodo **HTTP Request** a tu flujo de trabajo y configúralo para llamar
 | **URL** | `https://api.firma.dev/functions/v1/signing-request-api/signing-requests/create-and-send` |
 | **Authentication** | Generic Credential Type |
 | **Generic Auth Type** | Header Auth |
-| **Header Auth** | Firma API (la credencial del Paso 1) |
+| **Header Auth** | Firma API (la credencial que creaste antes) |
 | **Send Body** | On |
 | **Body Content Type** | JSON |
 | **Specify Body** | Using JSON |
 
-Pega esto en el campo **JSON** del body, usando expresiones de n8n para obtener valores de nodos anteriores:
+Pega lo siguiente en el campo **JSON** del cuerpo de la solicitud y usa expresiones de n8n para obtener los valores de los nodos anteriores:
 
 ```json
 {
@@ -67,105 +252,36 @@ Pega esto en el campo **JSON** del body, usando expresiones de n8n para obtener 
 ```
 
 <Note>
-  El endpoint `create-and-send` crea la Solicitud de Firma y la envía a los destinatarios de forma atómica. Si necesitas un paso de revisión humana antes de enviar (por ejemplo, un nodo Approval de n8n en medio del flujo de trabajo), usa `POST /signing-requests` para crear un borrador, y luego `POST /signing-requests/{id}/send` en un nodo posterior después de la aprobación.
+  El endpoint `create-and-send` crea la solicitud de firma y la envía a los destinatarios de forma atómica. Si necesitas que alguien revise la solicitud antes de enviarla, usa `POST /signing-requests` para crear un borrador y, después de la aprobación, usa `POST /signing-requests/{id}/send` en un nodo posterior.
 </Note>
 
-### Paso 3: Conectar a un trigger
+### Recibir webhooks sin el nodo comunitario
 
-Conecta el nodo HTTP Request a cualquier trigger que impulse tu flujo de trabajo. Patrones comunes:
+Usa un nodo trigger **Webhook** de n8n y registra manualmente su URL en Firma:
 
-- **Form Trigger** → HTTP Request: un cliente completa un formulario de n8n, el flujo de trabajo le envía inmediatamente un contrato para firmar
-- **Webhook Trigger** → HTTP Request: tu aplicación envía un POST a un webhook de n8n cuando un negocio avanza de etapa, n8n dispara la Solicitud de Firma
-- **Schedule Trigger** → consulta de base de datos → HTTP Request: lote nocturno de contratos de renovación se envía automáticamente
+1. Crea un flujo de trabajo con un nodo **Webhook** como trigger. Configura **HTTP Method** como `POST` y copia la **Production URL**.
+2. En el panel de Firma, ve a **Configuración > Webhooks**, haz clic en **Agregar Webhook**, pega la URL de producción de n8n y selecciona tus eventos.
+3. Agrega un nodo **Switch** después del trigger Webhook para enrutar los eventos según `{{ $json.body.type }}`.
 
-La respuesta del nodo HTTP Request incluye el `id` de la nueva Solicitud de Firma. Pásalo a nodos posteriores para registrarlo, almacenarlo en tu base de datos o referenciarlo en una verificación de estado posterior.
+Consulta la [guía de webhooks](/es/guides/webhooks) para ver la lista completa de tipos de eventos y cómo verificar la firma.
 
-## Ruta 2: Recibir webhooks de Firma
+## Extra: conexión MCP para el desarrollo asistido por IA
 
-Para continuar un flujo de trabajo cuando se firma un documento (o se rechaza, o expira), usa un nodo trigger **Webhook** de n8n y registra su URL con Firma.
+Firma ofrece un [servidor MCP de documentación](/es/guides/mcp) al que puedes conectarte desde cualquier cliente compatible con MCP (Claude Desktop, Cursor, etc.) mientras creas flujos de trabajo de n8n. Permite que la IA consulte la documentación de Firma en tiempo real para que las configuraciones que genere utilicen los endpoints, los campos y los nombres de eventos de webhook correctos.
 
-### Paso 1: Agregar un nodo trigger Webhook
-
-1. Crea un nuevo flujo de trabajo y agrega un nodo **Webhook** como trigger
-2. Configura el **HTTP Method** como `POST`
-3. Copia la **Production URL** mostrada en el nodo
-
-### Paso 2: Registrar el webhook en Firma
-
-1. En el panel de Firma, ve a **Settings → Webhooks**
-2. Haz clic en **Add webhook** y pega la URL de producción de n8n
-3. Selecciona los eventos que quieres recibir (comienza con `signing_request.completed`)
-4. Guarda
-
-Consulta la [guía de webhooks](/guides/webhooks) para la lista completa de tipos de eventos y verificación de firma.
-
-### Paso 3: Ramificar por tipo de evento
-
-Agrega un nodo **Switch** después del trigger Webhook para enrutar según `{{ $json.body.type }}`. Una configuración común:
-
-- `signing_request.completed` → actualizar un registro en tu CRM, enviar un email de confirmación, iniciar aprovisionamiento
-- `signing_request.recipient.declined` → notificar a ventas
-- `signing_request.expired` → reenviar o mover el negocio a perdido
-
-Para archivar el documento firmado, agrega un nodo HTTP Request de seguimiento que llame a `GET /signing-requests/{id}` para obtener los detalles de la Solicitud de Firma completada, y luego pasa el resultado a un nodo de Google Drive, S3 o Notion.
-
-## Ruta 3: Firma como herramienta para el AI Agent de n8n
-
-Si estás usando el nodo **AI Agent** en n8n, puedes exponer Firma como una herramienta invocable. El agente decidirá cuándo enviar una Solicitud de Firma basándose en la conversación.
-
-1. En tu flujo de trabajo de AI Agent, agrega un nodo **HTTP Request Tool** como entrada de herramienta del agente
-2. Configúralo de la misma manera que la Ruta 1 (credencial Header Auth, endpoint `create-and-send`)
-3. Configura el **Name** de la herramienta como `send_signing_request` y la **Description** como:
-
-   ```text
-   Send a Firma signing request from a template. Use this when the user asks to send a contract, agreement, or document for signature. Requires template_id, signer_email, signer_first_name, and signer_last_name.
-   ```
-
-4. Define el esquema de entrada de la herramienta para que el agente sepa qué campos completar:
-
-   ```json
-   {
-     "template_id": "ID of the Firma template to use",
-     "signer_email": "Email of the person who will sign",
-     "signer_first_name": "First name of the signer",
-     "signer_last_name": "Last name of the signer"
-   }
-   ```
-
-El agente ahora llamará a Firma siempre que la conversación requiera enviar un documento. Combínalo con una herramienta `list_templates` (un segundo HTTP Request Tool apuntando a `GET /templates`) si quieres que el agente elija la Plantilla correcta por sí mismo.
-
-## Firma embebida
-
-Si tu flujo de trabajo termina con el firmante completando el documento dentro de otra aplicación en lugar de por email, obtén el `signing_request_user_id` del destinatario de la respuesta de la API e incrusta la interfaz de firma de Firma en un iframe:
-
-```html
-<iframe
-  src="https://app.firma.dev/signing/{signing_request_user_id}"
-  style="width:100%;height:900px;border:0;"
-  allow="camera;microphone;clipboard-write"
-  title="Document Signing"
-></iframe>
-```
-
-Consulta la [guía de firma embebida](/guides/embeddable-signing) para la configuración completa incluyendo mejores prácticas de seguridad.
-
-## Bonus: Conexión MCP para desarrollo asistido por IA
-
-Firma ofrece un [servidor Docs MCP](/guides/mcp) que puedes conectar a cualquier cliente compatible con MCP (Claude Desktop, Cursor, etc.) mientras construyes flujos de trabajo de n8n. Permite que la IA busque en la documentación de Firma en tiempo real, para que las configuraciones generadas de HTTP Request referencien los endpoints, campos y nombres de eventos de webhook correctos.
-
-Agrega el servidor usando la URL:
+Agrega el servidor con esta URL:
 
 ```text
 https://docs.firma.dev/mcp
 ```
 
-Esto es solo para la experiencia de desarrollo y no afecta tus flujos de trabajo desplegados.
+La conexión solo se usa durante el desarrollo y no afecta a tus flujos de trabajo desplegados.
 
 ## Próximos pasos
 
-- [Autenticación de API](/guides/authentication) — Claves API y alcance de Espacios de Trabajo
-- [Guía de webhooks](/guides/webhooks) — tipos de eventos, payloads y verificación de firma
-- [Firma embebida](/guides/embeddable-signing) — experiencia de firma dentro de la aplicación
-- [Crear Espacios de Trabajo](/guides/creating-workspaces) — configuraciones multi-tenant para aplicaciones SaaS
-- [Guía de configuración completa](/guides/complete-setup-guide) — tutorial completo de integración de Firma
-- [Referencia de API](/api-reference) — documentación completa de endpoints
+- [Autenticación de API](/es/guides/authentication). Claves API y alcance por espacio de trabajo
+- [Guía de webhooks](/es/guides/webhooks). Tipos de eventos, payloads y verificación de firma
+- [Firma incrustada](/es/guides/embeddable-signing). Experiencia de firma dentro de la aplicación
+- [Crear espacios de trabajo](/es/guides/creating-workspaces). Configuraciones multiinquilino para aplicaciones SaaS
+- [Guía de configuración completa](/es/guides/complete-setup-guide). Tutorial de integración con Firma de principio a fin
+- [Referencia de la API](/es/api-reference). Documentación completa de los endpoints

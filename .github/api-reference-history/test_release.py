@@ -756,6 +756,56 @@ class SweepUrlComparisonTest(unittest.TestCase):
         self.assertIn("preview.example", error)
 
 
+class SweepNetworkRetryTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        path = Path(__file__).resolve().parent / "sweep.py"
+        spec = importlib.util.spec_from_file_location("api_reference_history_sweep_retry", path)
+        if spec is None or spec.loader is None:
+            raise AssertionError("cannot load sweep.py")
+        cls.sweep = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.sweep)
+
+    @staticmethod
+    def response(status: int):
+        answer = mock.MagicMock()
+        answer.status = status
+        answer.headers.get.return_value = None
+        answer.__enter__.return_value = answer
+        return answer
+
+    def test_read_timeouts_are_retried_until_an_answer_arrives(self) -> None:
+        answers = [TimeoutError("The read operation timed out"), ConnectionResetError(54, "reset"), self.response(200)]
+        with mock.patch.object(self.sweep.OPENER, "open", side_effect=answers) as opened, \
+                mock.patch.object(self.sweep.time, "sleep") as slept:
+            self.assertEqual(self.sweep.request_status("https://docs.example/a"), (200, None))
+        self.assertEqual(opened.call_count, 3)
+        self.assertEqual([call.args[0] for call in slept.call_args_list], [0.5, 1.0])
+
+    def test_four_network_failures_end_the_sweep_with_the_cause(self) -> None:
+        with mock.patch.object(self.sweep.OPENER, "open", side_effect=TimeoutError("The read operation timed out")) as opened, \
+                mock.patch.object(self.sweep.time, "sleep"):
+            with self.assertRaises(RuntimeError) as caught:
+                self.sweep.request_status("https://docs.example/a")
+        self.assertEqual(opened.call_count, 4)
+        self.assertIn("after 4 tries", str(caught.exception))
+        self.assertIn("TimeoutError", str(caught.exception))
+
+    def test_connection_errors_keep_their_reason(self) -> None:
+        failure = self.sweep.URLError("Name or service not known")
+        with mock.patch.object(self.sweep.OPENER, "open", side_effect=failure), \
+                mock.patch.object(self.sweep.time, "sleep"):
+            with self.assertRaises(RuntimeError) as caught:
+                self.sweep.request_status("https://docs.example/a")
+        self.assertIn("Name or service not known", str(caught.exception))
+
+    def test_http_errors_are_answers_not_network_failures(self) -> None:
+        failure = self.sweep.HTTPError("https://docs.example/a", 404, "Not Found", {}, None)
+        with mock.patch.object(self.sweep.OPENER, "open", side_effect=failure) as opened:
+            self.assertEqual(self.sweep.request_status("https://docs.example/a"), (404, None))
+        self.assertEqual(opened.call_count, 1)
+
+
 class SnapshotNavigationTest(unittest.TestCase):
     def test_snapshot_only_groups_and_pages_append_alphabetically(self) -> None:
         versions = [

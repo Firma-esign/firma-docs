@@ -66,8 +66,14 @@ def request_status(url: str) -> tuple[int, str | None]:
         except HTTPError as exc:
             status = exc.code
             location = exc.headers.get("Location")
-        except URLError as exc:
-            raise RuntimeError(f"request failed: {exc.reason}") from exc
+        except (URLError, OSError) as exc:
+            # A read timeout (TimeoutError) or a dropped connection is retried like a busy answer; only the
+            # last failure ends the sweep.
+            if attempt == 3:
+                reason = exc.reason if isinstance(exc, URLError) else f"{type(exc).__name__}: {exc}"
+                raise RuntimeError(f"request failed after 4 tries: {reason}") from exc
+            time.sleep(0.5 * (2 ** attempt))
+            continue
         if status not in RETRYABLE or attempt == 3:
             return status, location
         time.sleep(0.5 * (2 ** attempt))

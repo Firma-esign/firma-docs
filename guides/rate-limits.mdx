@@ -22,6 +22,8 @@ icon: "wave-pulse"
 
 For example, on the table above, you may have 200 GET's per minute per API key. Each [workspace](/guides/creating-workspaces) has it's own API key.
 
+Each tier is also counted per API key and route (method and route pattern) per minute. A `429` from that count carries `details.scope: "route"`. `GET /signing-requests/status` has its own limit of 60 calls per minute per API key; see [Polling](#polling).
+
 ### Rate Limit Headers
 
 Every API response includes headers showing your current rate limit status:
@@ -29,14 +31,14 @@ Every API response includes headers showing your current rate limit status:
 ```http
 X-RateLimit-Limit: 200
 X-RateLimit-Remaining: 195
-X-RateLimit-Reset: 1734451200
+X-RateLimit-Reset: 2026-12-17T16:01:00.000Z
 ```
 
 | Header                  | Description                                           |
 | :---------------------- | :---------------------------------------------------- |
 | `X-RateLimit-Limit`     | Maximum requests allowed per minute for this endpoint |
 | `X-RateLimit-Remaining` | Number of requests remaining in current window        |
-| `X-RateLimit-Reset`     | Unix timestamp when the rate limit resets             |
+| `X-RateLimit-Reset`     | ISO 8601 UTC timestamp when the rate limit window resets |
 
 ### Rate Limit Exceeded Response
 
@@ -44,9 +46,14 @@ When you exceed the rate limit, the API returns a `429 Too Many Requests` respon
 
 ```json
 {
-  "error": "Too Many Requests",
-  "message": "Rate limit exceeded. Please retry after 45 seconds.",
-  "code": "RATE_LIMIT_EXCEEDED"
+  "error": "Rate limit exceeded",
+  "code": "RATE_LIMIT_EXCEEDED",
+  "details": {
+    "limit": 200,
+    "window": "1 minute",
+    "current_count": 201,
+    "retry_after_seconds": 45
+  }
 }
 ```
 
@@ -58,14 +65,29 @@ Retry-After: 45
 
 The `Retry-After` header indicates how many seconds to wait before retrying.
 
+When the per-route count fired, `details.scope` is `"route"`. On any `429` that carries `details.scope`, the `X-RateLimit-*` headers still describe the endpoint's per-minute tier, not the limit that fired; use `Retry-After`.
+
+### Polling
+
+To follow many signing requests, use [webhooks](/guides/webhooks) or read their state in one call instead of calling `GET /signing-requests/{id}` for each request.
+
+**Status list.** `GET /signing-requests/status?ids=<id1>,<id2>` takes 1 to 100 distinct signing request ids, separated by commas, and returns for each request found its derived `status`, its timestamps, `expires_at`, `certificate_ready`, and the status of each recipient and seal. Ids your API key cannot read are listed in `not_found`. The route allows 60 calls per minute per API key; a `429` from it carries `details.scope: "route"`.
+
+**Settled signing requests.** A signing request is settled when it is cancelled, declined, expired, or finished with its certificate ready. Once it settled before the current UTC day, each API key can read it 20 times per UTC day on `GET /signing-requests/{id}`, and 20 times on `GET /signing-requests/{id}/users`. The next read returns `429` with code `READ_LIMIT_EXCEEDED` and `details` holding `scope` (`settled_request_daily`), `limit`, `current_count`, `signing_request_id`, `status`, `resets_at`, `retry_after_seconds`, and `guidance`.
+
+Do not retry this response, even if your client retries every `429` automatically: the request will not change, and `Retry-After` only counts the seconds to 00:00 UTC. Download the signed document with `GET /signing-requests/{id}/download`, subscribe to webhooks, or use the status list.
+
+**Polling warning.** `GET /signing-requests/{id}` and `GET /signing-requests/{id}/users` add an `X-Polling-Warning` header when your API key read the request more than 100 times today (`heavy_polling`), or read a request settled before today more than 20 times today while the daily limit only warns (`settled_request_daily_limit`). The header names the count, the limit, and this page.
+
 ### Best Practices for Rate Limits
 
 1. **Monitor rate limit headers** - Check `X-RateLimit-Remaining` to know when you're approaching the limit
 2. **Implement exponential backoff** - When receiving 429 errors, wait progressively longer between retries
 3. **Cache responses** - Store frequently-accessed data to reduce API calls
 4. **Batch operations** - Use comprehensive update endpoints (PUT) instead of multiple PATCH requests
-5. **Use webhooks** - Subscribe to events instead of polling for status changes
+5. **Use webhooks or the status list** - Subscribe to events, or read up to 100 signing requests in one call with `GET /signing-requests/status`, instead of polling each request
 6. **Respect Retry-After** - Always wait the specified time before retrying
+7. **Never retry `READ_LIMIT_EXCEEDED`** - A settled signing request will not change; stop polling it
 
 #### Example: Rate Limit Handling
 
@@ -76,7 +98,7 @@ async function makeApiRequest(url, options, maxRetries = 3) {
     
     // Check rate limit headers
     const remaining = parseInt(response.headers.get('X-RateLimit-Remaining'));
-    const resetTime = parseInt(response.headers.get('X-RateLimit-Reset'));
+    const resetTime = new Date(response.headers.get('X-RateLimit-Reset')); // ISO 8601, UTC
     
     if (remaining < 10) {
       console.warn(`Rate limit warning: ${remaining} requests remaining`);
@@ -84,6 +106,12 @@ async function makeApiRequest(url, options, maxRetries = 3) {
     
     // Handle rate limit exceeded
     if (response.status === 429) {
+      // A settled signing request will not change: never retry READ_LIMIT_EXCEEDED
+      const body = await response.clone().json().catch(() => ({}));
+      if (body.code === 'READ_LIMIT_EXCEEDED') {
+        return response;
+      }
+
       const retryAfter = parseInt(response.headers.get('Retry-After') || '60');
       console.log(`Rate limited. Retrying after ${retryAfter} seconds...`);
       

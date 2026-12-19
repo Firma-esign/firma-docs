@@ -19,6 +19,8 @@ icon: "wave-pulse"
 
 Por ejemplo, en la tabla anterior, puedes tener 200 solicitudes GET por minuto por clave API. Cada [espacio de trabajo](/es/guides/creating-workspaces) tiene su propia clave API.
 
+Cada nivel también se cuenta por clave API y por ruta (método y patrón de ruta) por minuto. Un `429` debido a ese recuento lleva `details.scope: "route"`. `GET /signing-requests/status` tiene su propio límite de 60 llamadas por minuto por clave API; consulta [Consultas periódicas](#consultas-periódicas).
+
 ### Encabezados de Límite de Frecuencia
 
 Cada respuesta de la API incluye encabezados que muestran el estado actual de tu límite de frecuencia:
@@ -26,14 +28,14 @@ Cada respuesta de la API incluye encabezados que muestran el estado actual de tu
 ```http
 X-RateLimit-Limit: 200
 X-RateLimit-Remaining: 195
-X-RateLimit-Reset: 1734451200
+X-RateLimit-Reset: 2026-12-17T16:01:00.000Z
 ```
 
 | Encabezado               | Descripción                                                    |
 | :------------------------ | :-------------------------------------------------------------- |
 | `X-RateLimit-Limit`       | Número máximo de solicitudes permitidas por minuto para este endpoint |
 | `X-RateLimit-Remaining`   | Número de solicitudes restantes en la ventana actual            |
-| `X-RateLimit-Reset`       | Marca de tiempo Unix en la que se restablece el límite de frecuencia |
+| `X-RateLimit-Reset`       | Marca de tiempo ISO 8601 en UTC en la que se restablece la ventana del límite de frecuencia |
 
 ### Respuesta de Límite de Frecuencia Excedido
 
@@ -41,9 +43,14 @@ Cuando excedes el límite de frecuencia, la API devuelve una respuesta `429 Too 
 
 ```json
 {
-  "error": "Too Many Requests",
-  "message": "Rate limit exceeded. Please retry after 45 seconds.",
-  "code": "RATE_LIMIT_EXCEEDED"
+  "error": "Rate limit exceeded",
+  "code": "RATE_LIMIT_EXCEEDED",
+  "details": {
+    "limit": 200,
+    "window": "1 minute",
+    "current_count": 201,
+    "retry_after_seconds": 45
+  }
 }
 ```
 
@@ -55,14 +62,29 @@ Retry-After: 45
 
 El encabezado `Retry-After` indica cuántos segundos debes esperar antes de reintentar.
 
+Cuando se alcanzó el recuento por ruta, `details.scope` es `"route"`. En cualquier `429` que lleve `details.scope`, los encabezados `X-RateLimit-*` siguen describiendo el nivel por minuto del endpoint, no el límite alcanzado; usa `Retry-After`.
+
+### Consultas periódicas
+
+Para seguir muchas solicitudes de firma, usa [webhooks](/es/guides/webhooks) o lee su estado en una sola llamada en lugar de llamar a `GET /signing-requests/{id}` para cada solicitud.
+
+**Lista de estados.** `GET /signing-requests/status?ids=<id1>,<id2>` acepta de 1 a 100 ids distintos de solicitudes de firma, separados por comas, y devuelve para cada solicitud encontrada su `status` derivado, sus marcas de tiempo, `expires_at`, `certificate_ready` y el estado de cada destinatario y sello. Los ids que tu clave API no puede leer aparecen en `not_found`. La ruta admite 60 llamadas por minuto por clave API; un `429` de esta ruta lleva `details.scope: "route"`.
+
+**Solicitudes de firma cerradas.** Una solicitud de firma está cerrada cuando se canceló, se rechazó, venció o finalizó con su certificado listo. Si se cerró antes del día UTC en curso, cada clave API puede leerla 20 veces por día UTC con `GET /signing-requests/{id}`, y otras 20 veces con `GET /signing-requests/{id}/users`. La siguiente lectura devuelve `429` con el código `READ_LIMIT_EXCEEDED` y `details` con `scope` (`settled_request_daily`), `limit`, `current_count`, `signing_request_id`, `status`, `resets_at`, `retry_after_seconds` y `guidance`.
+
+No reintentes esta respuesta, aunque tu cliente reintente automáticamente cada `429`: la solicitud ya no cambiará y `Retry-After` solo cuenta los segundos hasta las 00:00 UTC. Descarga el documento firmado con `GET /signing-requests/{id}/download`, suscríbete a los webhooks o usa la lista de estados.
+
+**Aviso de consultas periódicas.** `GET /signing-requests/{id}` y `GET /signing-requests/{id}/users` añaden el encabezado `X-Polling-Warning` cuando tu clave API leyó la solicitud más de 100 veces hoy (`heavy_polling`), o leyó una solicitud cerrada antes de hoy más de 20 veces hoy mientras el límite diario solo avisa (`settled_request_daily_limit`). El encabezado indica el recuento, el límite y esta página.
+
 ### Buenas Prácticas para los Límites de Frecuencia
 
 1. **Monitorea los encabezados de límite de frecuencia** - Revisa `X-RateLimit-Remaining` para saber cuándo te estás acercando al límite
 2. **Implementa retroceso exponencial** - Al recibir errores 429, espera progresivamente más tiempo entre reintentos
 3. **Almacena respuestas en caché** - Guarda los datos de acceso frecuente para reducir las llamadas a la API
 4. **Agrupa operaciones** - Usa endpoints de actualización completa (PUT) en lugar de múltiples solicitudes PATCH
-5. **Usa webhooks** - Suscríbete a eventos en lugar de sondear los cambios de estado
+5. **Usa webhooks o la lista de estados** - Suscríbete a eventos, o lee hasta 100 solicitudes de firma en una sola llamada con `GET /signing-requests/status`, en lugar de sondear cada solicitud
 6. **Respeta Retry-After** - Espera siempre el tiempo especificado antes de reintentar
+7. **Nunca reintentes `READ_LIMIT_EXCEEDED`** - Una solicitud de firma cerrada ya no cambiará; deja de sondearla
 
 #### Ejemplo: Manejo de Límite de Frecuencia
 
@@ -73,7 +95,7 @@ async function makeApiRequest(url, options, maxRetries = 3) {
     
     // Check rate limit headers
     const remaining = parseInt(response.headers.get('X-RateLimit-Remaining'));
-    const resetTime = parseInt(response.headers.get('X-RateLimit-Reset'));
+    const resetTime = new Date(response.headers.get('X-RateLimit-Reset')); // ISO 8601, UTC
     
     if (remaining < 10) {
       console.warn(`Rate limit warning: ${remaining} requests remaining`);
@@ -81,6 +103,12 @@ async function makeApiRequest(url, options, maxRetries = 3) {
     
     // Handle rate limit exceeded
     if (response.status === 429) {
+      // A settled signing request will not change: never retry READ_LIMIT_EXCEEDED
+      const body = await response.clone().json().catch(() => ({}));
+      if (body.code === 'READ_LIMIT_EXCEEDED') {
+        return response;
+      }
+
       const retryAfter = parseInt(response.headers.get('Retry-After') || '60');
       console.log(`Rate limited. Retrying after ${retryAfter} seconds...`);
       

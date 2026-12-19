@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "API de Socios de Firma",
-    "description": "API RESTful para firma de documentos y gestión de plantillas.\n\n**Autenticación**: Todos los endpoints requieren autenticación mediante clave API a través del encabezado `Authorization`. Usa tu clave API directamente sin ningún prefijo (por ejemplo, `your-api-key`). El prefijo Bearer es opcional pero no obligatorio.\n\n**Características de Seguridad**:\n- Validación de entrada usando esquemas Zod con mensajes de error detallados a nivel de campo\n- Tokens JWT firmados con RSA-256 para el acceso al Editor de Plantillas incrustado\n\n**Límite de Solicitudes**: Los límites de solicitudes están escalonados según el tipo de operación:\n- Operaciones de lectura (GET): 200 solicitudes por minuto\n- Operaciones de escritura (POST/PUT/PATCH/DELETE): 120 solicitudes por minuto\n- Operaciones CRUD de webhooks: 60 solicitudes por minuto\n- Prueba de webhook: 10 solicitudes por minuto\n- Regeneración/expiración de clave API: 1 solicitud por minuto\n- Rotación de secreto de webhook: 1 solicitud por minuto\n\nCuando se superan los límites de solicitudes, la API devuelve una respuesta `429 Too Many Requests` con los encabezados:\n- `X-RateLimit-Limit`: Máximo de solicitudes por minuto para este endpoint\n- `X-RateLimit-Remaining`: Solicitudes restantes en la ventana actual\n- `X-RateLimit-Reset`: Marca de tiempo Unix de cuándo se restablece el límite\n- `Retry-After`: Segundos hasta que se permita reintentar\n\n**Manejo de Errores**: Todos los errores devuelven respuestas JSON estructuradas con `error` (mensaje legible para humanos), `code` (identificador legible por máquina) y `details` (errores de validación a nivel de campo cuando corresponda).\n\n**Marcas de tiempo**: Cada campo de respuesta documentado con el formato `date-time` es una cadena de fecha y hora ISO 8601 (RFC 3339) en UTC. La forma del texto varía según el campo: los segundos fraccionarios tienen entre cero y seis dígitos, y la zona UTC se escribe como `Z` o como `+00:00`. Por ejemplo, una misma respuesta puede contener `2026-09-15T13:12:40.686732+00:00`, `2026-09-15T13:12:41.093+00:00` y `2026-09-16T13:12:41.093Z`. Analiza las marcas de tiempo con un analizador ISO 8601 estándar y no las compares con una cadena de formato fija.\n\n**Integración del Editor de Plantillas Incrustado**: El Editor de Plantillas de Firma se puede incrustar en tu aplicación usando una biblioteca JavaScript independiente.\n\n```html\n<!-- Carga la biblioteca del Editor de Plantillas de Firma -->\n<script src=\"https://api.firma.dev/functions/v1/embed-proxy/template-editor.js\"></script>\n\n<script>\n// Genera el token JWT vía API primero\nfetch('https://api.firma.dev/functions/v1/signing-request-api/generate-template-token', {\n  method: 'POST',\n  headers: {\n    'Authorization': 'YOUR_API_KEY',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n    companies_workspaces_templates_id: 'template-id'\n  })\n})\n.then(res => res.json())\n.then(data => {\n  // Inicializa el editor con el token JWT\n  window.FirmaTemplateEditor.init({\n    container: '#firma-editor-container',\n    jwt: data.token,\n    templateId: 'template-id',\n    theme: 'dark',\n    readOnly: false,\n    onSave: (savedData) => {\n      console.log('Template saved:', savedData);\n    },\n    onError: (error) => {\n      console.error('Editor error:', error);\n    },\n    onLoad: (template) => {\n      console.log('Template loaded:', template);\n    }\n  });\n});\n</script>\n```\n\n**Encabezado X-Firma-Deprecation**: Algunas operaciones de creación de sellos y de actualización de imagen devuelven un encabezado de respuesta `X-Firma-Deprecation` cuando se invocan a través del edge gateway, indicando que la operación debe realizarse en el host principal de la API.\n\n**Documentos múltiples (API 01.39.00, disponible para todas las empresas)**: una plantilla o solicitud de firma puede contener hasta 20 documentos. Las rutas del subrecurso `/documents` y las claves `documents`, `documents_version` y `documents_layout_version` se ofrecen a todas las empresas. Mientras la edición multidocumento está suspendida, los elementos en la ruta multidocumento de solo lectura conservan las lecturas individuales y las descargas de documentos (una plantilla aún se puede eliminar), pero las demás modificaciones responden `409 MULTI_DOCUMENT_READ_ONLY`; los elementos en la ruta de un solo documento no tienen rutas `/documents` (`404 NOT_FOUND`) ni claves de respuesta multidocumento, y las respuestas de listado y creación omiten esas claves.\n\n**Sellos de plantilla al crear (API 01.39.01)**: crear una solicitud de firma a partir de una plantilla con `POST /signing-requests` o `POST /signing-requests/create-and-send` ahora hereda los participantes de sello de la plantilla, y los campos de la plantilla que les pertenecen, cuando `seal_participants` está ausente o es `null`. Esto cambia el comportamiento de v1 sin incrementar la versión; envía `seal_participants: []` para crear la solicitud sin sellos. `POST /templates/{id}/duplicate` también traslada los participantes de sello de la plantilla; consulta esa operación para ver cómo gestiona las versiones de los sellos y la suspensión de la edición multidocumento. `GET /templates/{id}` devuelve `seal_participants`, y `POST /templates` responde `warnings` cuando su cuerpo contiene claves que ignora.\n\n**Firma notarial (API 01.46.00)**: Este trabajo es aditivo y la versión 1 de la API no cambia, por lo que todos los endpoints existentes conservan las estructuras que tienen hoy. Un destinatario puede usar la designación en minúsculas `notary` junto con `notary_id`; las estructuras de los destinatarios ordinarios no cambian y solo una fila de notario incluye un enlace `https://notary.firma.dev/notary/sign/...`. `notary_status` es el estado autoritativo de la notarización de una solicitud, mientras que el `status` de la solicitud se sigue derivando de forma independiente, como antes. `POST /signing-requests/{id}/replace-notary` reemplaza al notario después del envío y recibe una clave de idempotencia en el cuerpo. La descarga distingue el paquete combinado y el instrumento notarial; hasta que el archivo seleccionado esté listo, responde con un código que indica el estado de la solicitud, por ejemplo 409 `NOTARIZATION_PENDING` mientras Firma.dev termina el documento. Consulta la etiqueta Notaries para ver los interruptores de la función.",
+    "description": "API RESTful para firma de documentos y gestión de plantillas.\n\n**Autenticación**: Todos los endpoints requieren autenticación mediante clave API a través del encabezado `Authorization`. Usa tu clave API directamente sin ningún prefijo (por ejemplo, `your-api-key`). El prefijo Bearer es opcional pero no obligatorio. La clave API del espacio de trabajo protegido de la empresa es la clave API de administración de la cuenta. Las operaciones a nivel de cuenta la requieren: la creación de espacios de trabajo; los cambios en los datos y el logotipo de la empresa; la configuración, las plantillas de correo electrónico, los términos del firmante y los dominios de envío de la empresa; los webhooks a nivel de cuenta y el secreto de webhook de la empresa. En estas operaciones, las claves de otros espacios de trabajo reciben una respuesta 403 con el código PROTECTED_KEY_REQUIRED. GET /company solo les devuelve id, name y language.\n\n**Características de Seguridad**:\n- Validación de entrada usando esquemas Zod con mensajes de error detallados a nivel de campo\n- Tokens JWT firmados con RSA-256 para el acceso al Editor de Plantillas incrustado\n\n**Límite de Solicitudes**: Los límites de solicitudes están escalonados según el tipo de operación:\n- Operaciones de lectura (GET): 200 solicitudes por minuto\n- Operaciones de escritura (POST/PUT/PATCH/DELETE): 120 solicitudes por minuto\n- Operaciones CRUD de webhooks: 60 solicitudes por minuto\n- Prueba de webhook: 10 solicitudes por minuto\n- Regeneración/expiración de clave API: 1 solicitud por minuto\n- Rotación de secreto de webhook: 1 solicitud por minuto\n\nCuando se superan los límites de solicitudes, la API devuelve una respuesta `429 Too Many Requests` con los encabezados:\n- `X-RateLimit-Limit`: Máximo de solicitudes por minuto para este endpoint\n- `X-RateLimit-Remaining`: Solicitudes restantes en la ventana actual\n- `X-RateLimit-Reset`: Marca de tiempo ISO-8601 en UTC de cuándo se restablece el límite\n- `Retry-After`: Segundos hasta que se permita reintentar\n\nLos límites por nivel también se cuentan por clave API y por ruta (método + patrón de ruta) por minuto; un 429 debido a ese recuento lleva `details.scope: \"route\"`. Las lecturas de una solicitud de firma cerrada (`GET /signing-requests/{id}` y `/{id}/users`) se limitan a 20 por clave API, por endpoint y por día UTC cuando la solicitud se cerró antes del día UTC en curso; el rechazo es un `429` con el código `READ_LIMIT_EXCEEDED`, no debe reintentarse e indica las alternativas: descargar el documento firmado con `GET /signing-requests/{id}/download`, suscribirse a los webhooks o leer hasta 100 solicitudes en una sola llamada con `GET /signing-requests/status?ids=` (60 llamadas por minuto). En cualquier 429 que lleve `details.scope`, los encabezados `X-RateLimit-*` siguen describiendo el nivel por minuto del endpoint, no el límite alcanzado. Más de 100 lecturas al día de una solicitud abierta añaden el encabezado `X-Polling-Warning`.\n\n**Manejo de Errores**: Todos los errores devuelven respuestas JSON estructuradas con `error` (mensaje legible para humanos), `code` (identificador legible por máquina) y `details` (errores de validación a nivel de campo cuando corresponda).\n\n**Marcas de tiempo**: Cada campo de respuesta documentado con el formato `date-time` es una cadena de fecha y hora ISO 8601 (RFC 3339) en UTC. La forma del texto varía según el campo: los segundos fraccionarios tienen entre cero y seis dígitos, y la zona UTC se escribe como `Z` o como `+00:00`. Por ejemplo, una misma respuesta puede contener `2026-09-15T13:12:40.686732+00:00`, `2026-09-15T13:12:41.093+00:00` y `2026-09-16T13:12:41.093Z`. Analiza las marcas de tiempo con un analizador ISO 8601 estándar y no las compares con una cadena de formato fija.\n\n**Integración del Editor de Plantillas Incrustado**: El Editor de Plantillas de Firma se puede incrustar en tu aplicación usando una biblioteca JavaScript independiente.\n\n```html\n<!-- Carga la biblioteca del Editor de Plantillas de Firma -->\n<script src=\"https://api.firma.dev/functions/v1/embed-proxy/template-editor.js\"></script>\n\n<script>\n// Genera el token JWT vía API primero\nfetch('https://api.firma.dev/functions/v1/signing-request-api/generate-template-token', {\n  method: 'POST',\n  headers: {\n    'Authorization': 'YOUR_API_KEY',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n    companies_workspaces_templates_id: 'template-id'\n  })\n})\n.then(res => res.json())\n.then(data => {\n  // Inicializa el editor con el token JWT\n  window.FirmaTemplateEditor.init({\n    container: '#firma-editor-container',\n    jwt: data.token,\n    templateId: 'template-id',\n    theme: 'dark',\n    readOnly: false,\n    onSave: (savedData) => {\n      console.log('Template saved:', savedData);\n    },\n    onError: (error) => {\n      console.error('Editor error:', error);\n    },\n    onLoad: (template) => {\n      console.log('Template loaded:', template);\n    }\n  });\n});\n</script>\n```\n\n**Encabezado X-Firma-Deprecation**: Algunas operaciones de creación de sellos y de actualización de imagen devuelven un encabezado de respuesta `X-Firma-Deprecation` cuando se invocan a través del edge gateway, indicando que la operación debe realizarse en el host principal de la API.\n\n**Documentos múltiples (API 01.39.00, disponible para todas las empresas)**: una plantilla o solicitud de firma puede contener hasta 20 documentos. Las rutas del subrecurso `/documents` y las claves `documents`, `documents_version` y `documents_layout_version` se ofrecen a todas las empresas. Mientras la edición multidocumento está suspendida, los elementos en la ruta multidocumento de solo lectura conservan las lecturas individuales y las descargas de documentos (una plantilla aún se puede eliminar), pero las demás modificaciones responden `409 MULTI_DOCUMENT_READ_ONLY`; los elementos en la ruta de un solo documento no tienen rutas `/documents` (`404 NOT_FOUND`) ni claves de respuesta multidocumento, y las respuestas de listado y creación omiten esas claves.\n\n**Sellos de plantilla al crear (API 01.39.01)**: crear una solicitud de firma a partir de una plantilla con `POST /signing-requests` o `POST /signing-requests/create-and-send` ahora hereda los participantes de sello de la plantilla, y los campos de la plantilla que les pertenecen, cuando `seal_participants` está ausente o es `null`. Esto cambia el comportamiento de v1 sin incrementar la versión; envía `seal_participants: []` para crear la solicitud sin sellos. `POST /templates/{id}/duplicate` también traslada los participantes de sello de la plantilla; consulta esa operación para ver cómo gestiona las versiones de los sellos y la suspensión de la edición multidocumento. `GET /templates/{id}` devuelve `seal_participants`, y `POST /templates` responde `warnings` cuando su cuerpo contiene claves que ignora.\n\n**Firma notarial (API 01.46.00)**: Este trabajo es aditivo y la versión 1 de la API no cambia, por lo que todos los endpoints existentes conservan las estructuras que tienen hoy. Un destinatario puede usar la designación en minúsculas `notary` junto con `notary_id`; las estructuras de los destinatarios ordinarios no cambian y solo una fila de notario incluye un enlace `https://notary.firma.dev/notary/sign/...`. `notary_status` es el estado autoritativo de la notarización de una solicitud, mientras que el `status` de la solicitud se sigue derivando de forma independiente, como antes. `POST /signing-requests/{id}/replace-notary` reemplaza al notario después del envío y recibe una clave de idempotencia en el cuerpo. La descarga distingue el paquete combinado y el instrumento notarial; hasta que el archivo seleccionado esté listo, responde con un código que indica el estado de la solicitud, por ejemplo 409 `NOTARIZATION_PENDING` mientras Firma.dev termina el documento. Consulta la etiqueta Notaries para ver los interruptores de la función.",
     "version": "01.46.00",
     "contact": {
       "name": "API Support",
@@ -130,6 +130,20 @@
             "example": {
               "error": "Forbidden",
               "message": "You do not have permission to access this resource"
+            }
+          }
+        }
+      },
+      "ProtectedKeyRequired": {
+        "description": "Acceso denegado. La operación requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo se rechazan con el código PROTECTED_KEY_REQUIRED.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": "This operation requires a protected workspace API key",
+              "code": "PROTECTED_KEY_REQUIRED"
             }
           }
         }
@@ -460,50 +474,48 @@
           },
           "account_owner": {
             "type": "string",
-            "description": "Nombre del propietario de la cuenta",
+            "description": "Nombre del propietario de la cuenta. Solo se devuelve cuando se usa la clave API de administración de la cuenta.",
             "maxLength": 255
           },
           "account_owner_email": {
             "type": "string",
             "format": "email",
-            "description": "Dirección de correo electrónico del propietario de la cuenta"
+            "description": "Dirección de correo electrónico del propietario de la cuenta. Solo se devuelve cuando se usa la clave API de administración de la cuenta."
           },
           "website": {
             "type": "string",
             "format": "uri",
-            "description": "URL del sitio web de la empresa",
+            "description": "URL del sitio web de la empresa. Solo se devuelve cuando se usa la clave API de administración de la cuenta.",
             "nullable": true
           },
           "icon_url": {
             "type": "string",
             "format": "uri",
-            "description": "URL de acceso público a la imagen del logo de la empresa. Devuelve null si no hay un logo configurado.",
+            "description": "URL de acceso público a la imagen del logo de la empresa. Devuelve null si no hay un logo configurado. Solo se devuelve cuando se usa la clave API de administración de la cuenta.",
             "nullable": true,
-            "example": "https://ielmshcswdhuacyjlpiy.supabase.co/functions/v1/logo/company/3feb35a8-5aaf-4603-8b50-acd807176b38"
+            "example": "https://api.firma.dev/functions/v1/logo/company/123e4567-e89b-12d3-a456-426614174000"
           },
           "credits": {
             "type": "integer",
-            "description": "Créditos disponibles para la empresa (solo lectura, gestionado internamente)",
+            "description": "Créditos disponibles para la empresa (solo lectura, gestionado internamente). Solo se devuelve cuando se usa la clave API de administración de la cuenta.",
             "minimum": 0,
             "readOnly": true
           },
           "created_date": {
             "type": "string",
             "format": "date-time",
-            "description": "Marca de tiempo de creación de la cuenta de la empresa"
+            "description": "Marca de tiempo de creación de la cuenta de la empresa. Solo se devuelve cuando se usa la clave API de administración de la cuenta."
           },
           "updated_date": {
             "type": "string",
             "format": "date-time",
-            "description": "Marca de tiempo de la última actualización de la cuenta de la empresa"
+            "description": "Marca de tiempo de la última actualización de la cuenta de la empresa. Solo se devuelve cuando se usa la clave API de administración de la cuenta."
           }
         },
         "required": [
           "id",
           "name",
-          "account_owner",
-          "account_owner_email",
-          "created_date"
+          "language"
         ]
       },
       "Workspace": {
@@ -573,7 +585,7 @@
             "format": "uri",
             "description": "URL de acceso público a la imagen del logo del espacio de trabajo. Devuelve el logo específico del espacio de trabajo, o null si no está configurado (el logo de la empresa NO se incluye como alternativa en este campo).",
             "nullable": true,
-            "example": "https://ielmshcswdhuacyjlpiy.supabase.co/functions/v1/logo/workspace/company-id/workspace-id"
+            "example": "https://api.firma.dev/functions/v1/logo/workspace/123e4567-e89b-12d3-a456-426614174000/223e4567-e89b-12d3-a456-426614174001"
           }
         },
         "required": [
@@ -619,7 +631,7 @@
           "expiration_hours": {
             "type": "integer",
             "default": 168,
-            "description": "Horas antes de que expire la solicitud; 0 significa que nunca expira. Las solicitudes de firma creadas a partir de esta plantilla usan este valor."
+            "description": "Horas hasta que expire la solicitud de firma. Con 0, nunca expira. Las solicitudes de firma creadas a partir de esta plantilla usan este valor."
           },
           "credit_cost": {
             "type": "integer",
@@ -1190,7 +1202,7 @@
           "expiration_hours": {
             "type": "integer",
             "default": 168,
-            "description": "Horas antes de que expire la solicitud; 0 significa que nunca expira. El valor predeterminado es 168 horas (7 días)."
+            "description": "Horas hasta que expire la solicitud de firma. Con 0, nunca expira. El valor predeterminado es de 168 horas (7 días)."
           },
           "expires_at": {
             "type": "string",
@@ -1463,7 +1475,7 @@
           "expiration_hours": {
             "type": "integer",
             "default": 168,
-            "description": "Horas antes de que expire la solicitud; 0 significa que nunca expira. El valor predeterminado es 168 horas (7 días)."
+            "description": "Horas hasta que expire la solicitud de firma. Con 0, nunca expira. El valor predeterminado es de 168 horas (7 días)."
           },
           "template_id": {
             "type": "string",
@@ -1806,7 +1818,7 @@
           },
           "expiration_hours": {
             "type": "integer",
-            "description": "Horas antes de que expire la solicitud; 0 significa que nunca expira."
+            "description": "Horas hasta que expire la solicitud de firma. Con 0, nunca expira."
           },
           "expires_at": {
             "type": "string",
@@ -3546,7 +3558,7 @@
                 "type": "integer",
                 "minimum": 0,
                 "default": 168,
-                "description": "Horas antes de que expire la solicitud; 0 significa que nunca expira. El valor predeterminado es 168 horas (7 días)."
+                "description": "Horas hasta que expire la solicitud de firma. Con 0, nunca expira. El valor predeterminado es de 168 horas (7 días)."
               },
               "recipients": {
                 "type": "array",
@@ -3663,7 +3675,7 @@
               "expiration_hours": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "Horas antes de que expire la solicitud; 0 significa que nunca expira. Sobrescribe el valor de expiración de la plantilla."
+                "description": "Horas hasta que expire la solicitud de firma. Con 0, nunca expira. Sustituye el valor de expiración de la plantilla."
               },
               "recipients": {
                 "type": "array",
@@ -4779,7 +4791,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Código de error legible por máquina. Códigos relacionados con sellos: SEALS_DISABLED, SEAL_ALREADY_REVOKED, SEAL_CREATION_DISABLED_EDGE, SEAL_ERASE_NOT_ELIGIBLE, SEAL_IMAGE_INVALID, SEAL_MUTATION_NOT_ALLOWED, SEAL_NOT_FOUND, SEAL_NO_IMAGE_FIELD, SEAL_ORDER_COLLISION, SEAL_PAUSED, SEAL_SCOPE_FORBIDDEN, SEAL_UNAVAILABLE Códigos multidocumento: consulte MultiDocumentErrorCode (41 códigos)."
+            "description": "Código de error legible por máquina. Códigos relacionados con sellos: SEALS_DISABLED, SEAL_ALREADY_REVOKED, SEAL_CREATION_DISABLED_EDGE, SEAL_ERASE_NOT_ELIGIBLE, SEAL_IMAGE_INVALID, SEAL_MUTATION_NOT_ALLOWED, SEAL_NOT_FOUND, SEAL_NO_IMAGE_FIELD, SEAL_ORDER_COLLISION, SEAL_PAUSED, SEAL_SCOPE_FORBIDDEN, SEAL_UNAVAILABLE Códigos multidocumento: consulte MultiDocumentErrorCode (41 códigos). Códigos de acceso: PROTECTED_KEY_REQUIRED."
           },
           "reason": {
             "$ref": "#/components/schemas/NotaryRefusalReason"
@@ -5654,7 +5666,7 @@
           },
           "expiration_hours": {
             "type": "integer",
-            "description": "Horas antes de que expire la solicitud; 0 significa que nunca expira."
+            "description": "Horas hasta que expire la solicitud de firma. Con 0, nunca expira."
           },
           "settings": {
             "$ref": "#/components/schemas/SigningRequestSettings"
@@ -5940,7 +5952,7 @@
               },
               "expiration_hours": {
                 "type": "integer",
-                "description": "Horas antes de que expire la solicitud; 0 significa que nunca expira."
+                "description": "Horas hasta que expire la solicitud de firma. Con 0, nunca expira."
               },
               "settings": {
                 "type": "object",
@@ -7547,6 +7559,234 @@
           "code": "MALFORMED_PDF"
         }
       },
+      "SigningRequestStatusBatch": {
+        "type": "object",
+        "required": [
+          "results",
+          "not_found"
+        ],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SigningRequestStatusItem"
+            }
+          },
+          "not_found": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "SigningRequestStatusItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "sent_on",
+          "finished_on",
+          "cancelled_on",
+          "declined_on",
+          "expires_at",
+          "certificate_ready",
+          "recipients",
+          "seals"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "not_sent",
+              "in_progress",
+              "finished",
+              "cancelled",
+              "declined",
+              "expired"
+            ]
+          },
+          "sent_on": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "finished_on": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "cancelled_on": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "declined_on": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "certificate_ready": {
+            "type": "boolean"
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SigningRequestStatusRecipient"
+            }
+          },
+          "seals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SigningRequestStatusSeal"
+            }
+          }
+        }
+      },
+      "SigningRequestStatusRecipient": {
+        "type": "object",
+        "required": [
+          "id",
+          "designation",
+          "order",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "el id del destinatario (el mismo id que devuelve GET /signing-requests/{id}/users); para un firmante o aprobador también es la credencial de acceso a la página de firma: trata cada id como una credencial y nunca lo escribas en registros compartidos"
+          },
+          "designation": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "signer",
+              "approver",
+              "notary",
+              null
+            ],
+            "description": "El rol del destinatario en minúsculas: `signer`, `approver` o `notary` para el notario de una solicitud que usa la firma notarial; null cuando la fila no tiene rol."
+          },
+          "order": {
+            "type": "integer",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "signed",
+              "declined"
+            ]
+          }
+        }
+      },
+      "SigningRequestStatusSeal": {
+        "type": "object",
+        "required": [
+          "id",
+          "order",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "order": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "applied",
+              "paused"
+            ]
+          }
+        }
+      },
+      "ReadLimitExceeded": {
+        "type": "object",
+        "required": [
+          "error",
+          "code",
+          "details"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "READ_LIMIT_EXCEEDED"
+            ]
+          },
+          "details": {
+            "type": "object",
+            "required": [
+              "scope",
+              "limit",
+              "current_count",
+              "signing_request_id",
+              "status",
+              "resets_at",
+              "retry_after_seconds",
+              "guidance"
+            ],
+            "properties": {
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "settled_request_daily"
+                ]
+              },
+              "limit": {
+                "type": "integer"
+              },
+              "current_count": {
+                "type": "integer"
+              },
+              "signing_request_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "finished",
+                  "cancelled",
+                  "declined",
+                  "expired"
+                ]
+              },
+              "resets_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "retry_after_seconds": {
+                "type": "integer"
+              },
+              "guidance": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "description": "No reintentes tras esta respuesta: la solicitud está cerrada y ya no cambiará. Descarga el documento firmado con GET /signing-requests/{id}/download, suscríbete a los webhooks o usa GET /signing-requests/status."
+      },
       "NotaryLifecycleState": {
         "type": "string",
         "description": "El estado del ciclo de vida de un notario de la lista de notarios de la empresa.",
@@ -8102,6 +8342,7 @@
           },
           "top_origins": {
             "type": "array",
+            "maxItems": 64,
             "items": {
               "type": "string"
             },
@@ -8630,7 +8871,7 @@
     "/company": {
       "get": {
         "summary": "Obtener información de la empresa",
-        "description": "Recuperar información sobre la empresa autenticada",
+        "description": "Recuperar información sobre la empresa autenticada. Con la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa), la respuesta incluye todos los campos. Con la clave de cualquier otro espacio de trabajo, solo incluye id, name y language.",
         "tags": [
           "Company"
         ],
@@ -8667,23 +8908,55 @@
                 "schema": {
                   "$ref": "#/components/schemas/Company"
                 },
-                "example": {
-                  "id": "123e4567-e89b-12d3-a456-426614174000",
-                  "name": "Acme Corporation",
-                  "language": "en",
-                  "account_owner": "John Doe",
-                  "account_owner_email": "john@acme.com",
-                  "website": "https://acme.com",
-                  "icon_url": "https://acme.com/logo.png",
-                  "credits": 1000,
-                  "created_date": "2024-01-15T10:30:00.482913+00:00",
-                  "updated_date": "2024-03-20T14:25:07.318+00:00"
+                "examples": {
+                  "account_admin_key": {
+                    "summary": "Respuesta completa con la clave API de administración de la cuenta",
+                    "value": {
+                      "id": "123e4567-e89b-12d3-a456-426614174000",
+                      "name": "Acme Corporation",
+                      "language": "en",
+                      "account_owner": "John Doe",
+                      "account_owner_email": "john@acme.com",
+                      "website": "https://acme.com",
+                      "icon_url": "https://acme.com/logo.png",
+                      "credits": 1000,
+                      "created_date": "2024-01-15T10:30:00.482913+00:00",
+                      "updated_date": "2024-03-20T14:25:07.318+00:00"
+                    }
+                  },
+                  "workspace_key": {
+                    "summary": "Respuesta limitada con la clave API de otro espacio de trabajo",
+                    "value": {
+                      "id": "123e4567-e89b-12d3-a456-426614174000",
+                      "name": "Acme Corporation",
+                      "language": "en"
+                    }
+                  }
                 }
               }
             }
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "description": "Acceso denegado. No se puede usar el espacio de trabajo al que pertenece la clave API (INVALID_API_KEY, WORKSPACE_NOT_FOUND, WORKSPACE_DELETED o ACCESS_DENIED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "workspace_deleted": {
+                    "summary": "El espacio de trabajo de la clave usada se ha eliminado",
+                    "value": {
+                      "error": "Caller workspace has been deleted",
+                      "code": "WORKSPACE_DELETED"
+                    }
+                  }
+                }
+              }
+            }
           },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
@@ -8700,7 +8973,7 @@
       },
       "put": {
         "summary": "Actualizar información de la empresa",
-        "description": "Actualizar todos los detalles de la empresa. Esta es una operación de reemplazo completo que requiere todos los campos excepto icon_url.",
+        "description": "Actualizar todos los detalles de la empresa. Esta es una operación de reemplazo completo que requiere todos los campos excepto icon_url. Requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Company"
         ],
@@ -8828,6 +9101,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
           }
@@ -8843,7 +9119,7 @@
       },
       "patch": {
         "summary": "Actualizar parcialmente la información de la empresa",
-        "description": "Actualizar campos específicos de la empresa. Solo se actualizarán los campos proporcionados. Se debe proporcionar al menos un campo.",
+        "description": "Actualizar campos específicos de la empresa. Solo se actualizarán los campos proporcionados. Se debe proporcionar al menos un campo. Requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Company"
         ],
@@ -8991,6 +9267,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
           }
@@ -9008,7 +9287,7 @@
     "/company/settings": {
       "get": {
         "summary": "Obtener configuración de la empresa",
-        "description": "Recuperar la configuración de la empresa autenticada",
+        "description": "Recuperar la configuración de la empresa autenticada. Requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Company"
         ],
@@ -9031,6 +9310,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -9049,7 +9331,7 @@
       },
       "put": {
         "summary": "Actualizar configuración de la empresa",
-        "description": "Actualizar la configuración de la empresa. Solo se actualizarán los campos proporcionados.",
+        "description": "Actualizar la configuración de la empresa. Solo se actualizarán los campos proporcionados. Requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Company"
         ],
@@ -9241,6 +9523,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
           }
@@ -9258,7 +9543,7 @@
     "/company/domains": {
       "get": {
         "summary": "Listar dominios de la empresa",
-        "description": "Lista todos los dominios de correo electrónico configurados para la empresa (dominios en el espacio de trabajo protegido/predeterminado). Estos dominios se usan como dominio de envío predeterminado para todos los espacios de trabajo.",
+        "description": "Lista todos los dominios de correo electrónico configurados para la empresa (dominios en el espacio de trabajo protegido/predeterminado). Estos dominios se usan como dominio de envío predeterminado para todos los espacios de trabajo. Requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Email Domains"
         ],
@@ -9313,6 +9598,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
           }
@@ -9328,7 +9616,7 @@
       },
       "post": {
         "summary": "Agregar dominio de empresa",
-        "description": "Agrega un nuevo dominio de correo electrónico para la empresa. Esto inicia el proceso de verificación del dominio. Después de la creación, debes:\n1. Agregar un registro TXT a tu DNS con el token de verificación\n2. Llamar a POST /company/domains/{id}/verify-ownership para verificar la propiedad del dominio\n3. Llamar a POST /company/domains/{id}/finalize para registrarlo con el proveedor de correo electrónico\n4. Agregar los registros DNS devueltos (SPF, DKIM, etc.)\n5. Llamar a POST /company/domains/{id}/verify-dns para completar la verificación",
+        "description": "Agrega un nuevo dominio de correo electrónico para la empresa. Esto inicia el proceso de verificación del dominio. Después de la creación, debes:\n1. Agregar un registro TXT a tu DNS con el token de verificación\n2. Llamar a POST /company/domains/{id}/verify-ownership para verificar la propiedad del dominio\n3. Llamar a POST /company/domains/{id}/finalize para registrarlo con el proveedor de correo electrónico\n4. Agregar los registros DNS devueltos (SPF, DKIM, etc.)\n5. Llamar a POST /company/domains/{id}/verify-dns para completar la verificación.\n\nRequiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Email Domains"
         ],
@@ -9431,6 +9719,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
           }
@@ -9448,7 +9739,7 @@
     "/company/domains/{id}": {
       "get": {
         "summary": "Obtener dominio de empresa",
-        "description": "Recupera los detalles de un dominio de empresa específico, incluyendo el estado de verificación y los registros DNS",
+        "description": "Recupera los detalles de un dominio de empresa específico, incluyendo el estado de verificación y los registros DNS. Requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Email Domains"
         ],
@@ -9483,6 +9774,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -9501,7 +9795,7 @@
       },
       "delete": {
         "summary": "Eliminar dominio de empresa",
-        "description": "Elimina un dominio de la empresa. Si el dominio es el principal o el único dominio, el envío vuelve a la empresa o al remitente predeterminado.",
+        "description": "Elimina un dominio de la empresa. Si el dominio es el principal o el único dominio, el envío vuelve a la empresa o al remitente predeterminado. Requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Email Domains"
         ],
@@ -9540,6 +9834,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -9560,7 +9857,7 @@
     "/company/domains/{id}/verify-ownership": {
       "post": {
         "summary": "Verificar propiedad del dominio",
-        "description": "Verifica la propiedad del dominio comprobando el registro TXT. Llama a esto después de agregar el registro TXT de verificación a tu DNS. La propagación de DNS puede tardar hasta 48 horas, pero normalmente se completa en minutos.",
+        "description": "Verifica la propiedad del dominio comprobando el registro TXT. Llama a esto después de agregar el registro TXT de verificación a tu DNS. La propagación de DNS puede tardar hasta 48 horas, pero normalmente se completa en minutos. Requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Email Domains"
         ],
@@ -9633,6 +9930,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -9653,7 +9953,7 @@
     "/company/domains/{id}/finalize": {
       "post": {
         "summary": "Finalizar configuración del dominio",
-        "description": "Finaliza la configuración del dominio registrándolo con el proveedor de correo electrónico. Esto devuelve los registros DNS (SPF, DKIM, DMARC) que deben agregarse para habilitar el envío de correo. Solo se puede llamar después de verificar la propiedad del dominio.",
+        "description": "Finaliza la configuración del dominio registrándolo con el proveedor de correo electrónico. Esto devuelve los registros DNS (SPF, DKIM, DMARC) que deben agregarse para habilitar el envío de correo. Solo se puede llamar después de verificar la propiedad del dominio. Requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Email Domains"
         ],
@@ -9745,6 +10045,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -9765,7 +10068,7 @@
     "/company/domains/{id}/verify-dns": {
       "post": {
         "summary": "Verificar registros DNS",
-        "description": "Verifica que todos los registros DNS requeridos (SPF, DKIM, DMARC) estén configurados correctamente. Llama a esto después de agregar todos los registros DNS del paso de finalización. Una vez verificado, el dominio está listo para enviar correos electrónicos.",
+        "description": "Verifica que todos los registros DNS requeridos (SPF, DKIM, DMARC) estén configurados correctamente. Llama a esto después de agregar todos los registros DNS del paso de finalización. Una vez verificado, el dominio está listo para enviar correos electrónicos. Requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Email Domains"
         ],
@@ -9883,6 +10186,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -9903,7 +10209,7 @@
     "/company/domains/{id}/set-primary": {
       "post": {
         "summary": "Establecer dominio principal",
-        "description": "Establece un dominio como el dominio de envío principal de la empresa. Solo los dominios completamente verificados (domain_status=1) pueden establecerse como principales.",
+        "description": "Establece un dominio como el dominio de envío principal de la empresa. Solo los dominios completamente verificados (domain_status=1) pueden establecerse como principales. Requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Email Domains"
         ],
@@ -9961,6 +10267,9 @@
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
           },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
@@ -10195,7 +10504,7 @@
       },
       "post": {
         "summary": "Crear un nuevo espacio de trabajo",
-        "description": "Crea un nuevo espacio de trabajo para la empresa autenticada. Todos los espacios de trabajo se crean como no protegidos de forma predeterminada. El estado de protección solo se puede establecer durante la creación de la cuenta de la empresa.",
+        "description": "Crea un nuevo espacio de trabajo para la empresa autenticada. Todos los espacios de trabajo se crean como no protegidos de forma predeterminada. El estado de protección solo se puede establecer durante la creación de la cuenta de la empresa. Requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Workspaces"
         ],
@@ -10271,6 +10580,9 @@
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
           },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
@@ -14878,6 +15190,151 @@
         ]
       }
     },
+    "/signing-requests/status": {
+      "get": {
+        "summary": "Leer el estado derivado de hasta 100 solicitudes de firma",
+        "tags": [
+          "Signing Requests"
+        ],
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "description": "ids de solicitudes de firma separados por comas, de 1 a 100 distintos; indícalo una sola vez",
+            "schema": {
+              "type": "string"
+            },
+            "style": "form",
+            "explode": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El estado derivado de cada solicitud de firma encontrada, en el orden de los ids sin duplicados; un id sin una solicitud que se pueda leer aparece en not_found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SigningRequestStatusBatch"
+                },
+                "example": {
+                  "results": [
+                    {
+                      "id": "7b1c9d2e-3f4a-4b5c-8d6e-9f0a1b2c3d4e",
+                      "status": "in_progress",
+                      "sent_on": "2026-11-04T09:12:00.000Z",
+                      "finished_on": null,
+                      "cancelled_on": null,
+                      "declined_on": null,
+                      "expires_at": "2026-11-11T09:12:00.000Z",
+                      "certificate_ready": false,
+                      "recipients": [
+                        {
+                          "id": "1a2b3c4d-0000-4000-8000-000000000001",
+                          "designation": "signer",
+                          "order": 1,
+                          "status": "signed"
+                        },
+                        {
+                          "id": "1a2b3c4d-0000-4000-8000-000000000002",
+                          "designation": "approver",
+                          "order": 3,
+                          "status": "pending"
+                        }
+                      ],
+                      "seals": [
+                        {
+                          "id": "2b3c4d5e-0000-4000-8000-000000000001",
+                          "order": 2,
+                          "status": "pending"
+                        }
+                      ]
+                    }
+                  ],
+                  "not_found": [
+                    "9c8b7a6f-0000-4000-8000-000000000009"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud Incorrecta - ids falta, está repetido, contiene un id no válido o incluye más de 100 ids distintos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "ids accepts at most 100 distinct ids (received 101)",
+                  "code": "VALIDATION_ERROR"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenError"
+          },
+          "429": {
+            "description": "Demasiadas Solicitudes - esta ruta admite 60 llamadas por minuto por clave API (details.scope: route)",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Número máximo de solicitudes por minuto"
+              },
+              "X-RateLimit-Remaining": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Solicitudes restantes"
+              },
+              "X-RateLimit-Reset": {
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "description": "Marca de tiempo ISO-8601 en UTC de cuándo se restablece la ventana del límite de solicitudes por minuto del endpoint"
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Segundos hasta que se permita reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "error": "Rate limit exceeded",
+                  "code": "RATE_LIMIT_EXCEEDED",
+                  "details": {
+                    "limit": 60,
+                    "window": "1 minute",
+                    "current_count": 61,
+                    "retry_after_seconds": 17,
+                    "scope": "route"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "getSigningRequestsStatus"
+      }
+    },
     "/signing-requests/{id}": {
       "get": {
         "summary": "Obtener Solicitud de Firma",
@@ -14920,6 +15377,12 @@
                 "schema": {
                   "type": "integer"
                 }
+              },
+              "X-Polling-Warning": {
+                "description": "Presente cuando quien llama leyó esta solicitud más de 100 veces hoy (heavy_polling), o más de 20 veces hoy en el caso de una solicitud cerrada antes de hoy mientras el límite diario está en modo de registro (settled_request_daily_limit).",
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "content": {
@@ -14944,7 +15407,79 @@
             "$ref": "#/components/responses/NotFoundError"
           },
           "429": {
-            "$ref": "#/components/responses/RateLimitError"
+            "description": "Demasiadas Solicitudes. Puede ser un límite de solicitudes por minuto (RATE_LIMIT_EXCEEDED; details.scope es route cuando se alcanzó el recuento por clave y por ruta) o, para una solicitud de firma cerrada antes del día UTC en curso y leída más de 20 veces hoy, el límite diario de lecturas (READ_LIMIT_EXCEEDED), que no debe reintentarse.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Número máximo de solicitudes por minuto"
+              },
+              "X-RateLimit-Remaining": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Solicitudes restantes"
+              },
+              "X-RateLimit-Reset": {
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "description": "Marca de tiempo ISO-8601 en UTC de cuándo se restablece la ventana del límite de solicitudes por minuto del endpoint"
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Segundos hasta que se restablezca el límite alcanzado. Para READ_LIMIT_EXCEEDED es el tiempo hasta las próximas 00:00 UTC: no reintentes tras esa respuesta; deja de consultar periódicamente la solicitud cerrada."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReadLimitExceeded"
+                    }
+                  ]
+                },
+                "examples": {
+                  "route_ceiling": {
+                    "value": {
+                      "error": "Rate limit exceeded",
+                      "code": "RATE_LIMIT_EXCEEDED",
+                      "details": {
+                        "limit": 200,
+                        "window": "1 minute",
+                        "current_count": 201,
+                        "retry_after_seconds": 17,
+                        "scope": "route"
+                      }
+                    }
+                  },
+                  "settled_request_daily": {
+                    "value": {
+                      "error": "Daily read limit exceeded for this settled signing request",
+                      "code": "READ_LIMIT_EXCEEDED",
+                      "details": {
+                        "scope": "settled_request_daily",
+                        "limit": 20,
+                        "current_count": 21,
+                        "signing_request_id": "7b1c9d2e-3f4a-4b5c-8d6e-9f0a1b2c3d4e",
+                        "status": "expired",
+                        "resets_at": "2026-11-06T00:00:00.000Z",
+                        "retry_after_seconds": 41234,
+                        "guidance": "This signing request is settled and will not change: its status is expired, cancelled or declined, or finished with its certificate ready. Stop polling it, and do not retry this response: a client that retries 429 automatically must not retry READ_LIMIT_EXCEEDED. Download the signed document with GET /signing-requests/{id}/download, subscribe to webhooks for state changes, or read the state of up to 100 requests in one call with GET /signing-requests/status?ids=... (60 calls per minute). The daily limit resets at 00:00 UTC."
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "operationId": "getSigningRequest",
@@ -15400,7 +15935,7 @@
                         },
                         "expiration_hours": {
                           "type": "integer",
-                          "description": "Horas antes de que expire la solicitud; 0 significa que nunca expira."
+                          "description": "Horas hasta que expire la solicitud de firma. Con 0, nunca expira."
                         }
                       }
                     },
@@ -15880,6 +16415,12 @@
                   "type": "integer"
                 },
                 "description": "Marca de tiempo Unix en la que se reinicia el límite de tasa"
+              },
+              "X-Polling-Warning": {
+                "description": "Presente cuando quien llama leyó esta solicitud más de 100 veces hoy (heavy_polling), o más de 20 veces hoy en el caso de una solicitud cerrada antes de hoy mientras el límite diario está en modo de registro (settled_request_daily_limit).",
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "content": {
@@ -15981,7 +16522,79 @@
             "$ref": "#/components/responses/NotFoundError"
           },
           "429": {
-            "$ref": "#/components/responses/RateLimitError"
+            "description": "Demasiadas Solicitudes. Puede ser un límite de solicitudes por minuto (RATE_LIMIT_EXCEEDED; details.scope es route cuando se alcanzó el recuento por clave y por ruta) o, para una solicitud de firma cerrada antes del día UTC en curso y leída más de 20 veces hoy, el límite diario de lecturas (READ_LIMIT_EXCEEDED), que no debe reintentarse.",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Número máximo de solicitudes por minuto"
+              },
+              "X-RateLimit-Remaining": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Solicitudes restantes"
+              },
+              "X-RateLimit-Reset": {
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "description": "Marca de tiempo ISO-8601 en UTC de cuándo se restablece la ventana del límite de solicitudes por minuto del endpoint"
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Segundos hasta que se restablezca el límite alcanzado. Para READ_LIMIT_EXCEEDED es el tiempo hasta las próximas 00:00 UTC: no reintentes tras esa respuesta; deja de consultar periódicamente la solicitud cerrada."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ReadLimitExceeded"
+                    }
+                  ]
+                },
+                "examples": {
+                  "route_ceiling": {
+                    "value": {
+                      "error": "Rate limit exceeded",
+                      "code": "RATE_LIMIT_EXCEEDED",
+                      "details": {
+                        "limit": 200,
+                        "window": "1 minute",
+                        "current_count": 201,
+                        "retry_after_seconds": 17,
+                        "scope": "route"
+                      }
+                    }
+                  },
+                  "settled_request_daily": {
+                    "value": {
+                      "error": "Daily read limit exceeded for this settled signing request",
+                      "code": "READ_LIMIT_EXCEEDED",
+                      "details": {
+                        "scope": "settled_request_daily",
+                        "limit": 20,
+                        "current_count": 21,
+                        "signing_request_id": "7b1c9d2e-3f4a-4b5c-8d6e-9f0a1b2c3d4e",
+                        "status": "expired",
+                        "resets_at": "2026-11-06T00:00:00.000Z",
+                        "retry_after_seconds": 41234,
+                        "guidance": "This signing request is settled and will not change: its status is expired, cancelled or declined, or finished with its certificate ready. Stop polling it, and do not retry this response: a client that retries 429 automatically must not retry READ_LIMIT_EXCEEDED. Download the signed document with GET /signing-requests/{id}/download, subscribe to webhooks for state changes, or read the state of up to 100 requests in one call with GET /signing-requests/status?ids=... (60 calls per minute). The daily limit resets at 00:00 UTC."
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "operationId": "listSigningRequestUsers",
@@ -16650,7 +17263,7 @@
     "/webhooks": {
       "get": {
         "summary": "Listar Webhooks",
-        "description": "Recupera una lista paginada de webhooks",
+        "description": "Recupera una lista paginada de webhooks. Sin workspace_id, la operación es a nivel de cuenta y requiere la clave API de administración de la cuenta. Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Webhooks"
         ],
@@ -16838,6 +17451,39 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "description": "Acceso denegado. Sin workspace_id, esta operación de webhook es a nivel de cuenta (empresa) y requiere la clave API de administración de la cuenta (PROTECTED_KEY_REQUIRED). Configura workspace_id con el espacio de trabajo de tu clave o usa la clave API de administración de la cuenta. Si indicas en workspace_id un espacio de trabajo al que tu clave no tiene acceso, la operación se rechaza con FORBIDDEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "protected_key_required": {
+                    "summary": "Se requiere la clave API de administración de la cuenta",
+                    "value": {
+                      "error": "This operation requires a protected workspace API key",
+                      "code": "PROTECTED_KEY_REQUIRED"
+                    }
+                  },
+                  "other_company": {
+                    "summary": "El espacio de trabajo pertenece a otra empresa",
+                    "value": {
+                      "error": "Access denied",
+                      "code": "FORBIDDEN"
+                    }
+                  },
+                  "other_workspace": {
+                    "summary": "La clave del espacio de trabajo no permite acceder a otro espacio de trabajo de la empresa",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
           }
@@ -16853,7 +17499,7 @@
       },
       "post": {
         "summary": "Crear Webhook",
-        "description": "Crear un nuevo webhook",
+        "description": "Crear un nuevo webhook. Sin workspace_id, la operación es a nivel de cuenta y requiere la clave API de administración de la cuenta. Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Webhooks"
         ],
@@ -16964,6 +17610,46 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "description": "Acceso denegado. Sin workspace_id, esta operación de webhook es a nivel de cuenta (empresa) y requiere la clave API de administración de la cuenta (PROTECTED_KEY_REQUIRED). Configura workspace_id con el espacio de trabajo de tu clave o usa la clave API de administración de la cuenta. Si indicas en workspace_id un espacio de trabajo al que tu clave no tiene acceso, la operación se rechaza con FORBIDDEN. Si intentas crear un webhook en el espacio de trabajo protegido de la empresa, la operación se rechaza con PROTECTED_WORKSPACE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "protected_key_required": {
+                    "summary": "Se requiere la clave API de administración de la cuenta",
+                    "value": {
+                      "error": "This operation requires a protected workspace API key",
+                      "code": "PROTECTED_KEY_REQUIRED"
+                    }
+                  },
+                  "other_company": {
+                    "summary": "El espacio de trabajo pertenece a otra empresa",
+                    "value": {
+                      "error": "Access denied",
+                      "code": "FORBIDDEN"
+                    }
+                  },
+                  "protected_workspace": {
+                    "summary": "Creación de un webhook en el espacio de trabajo protegido",
+                    "value": {
+                      "error": "Protected workspace cannot be managed via API. Use the dashboard instead.",
+                      "code": "PROTECTED_WORKSPACE"
+                    }
+                  },
+                  "other_workspace": {
+                    "summary": "La clave del espacio de trabajo no permite acceder a otro espacio de trabajo de la empresa",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
           }
@@ -16981,7 +17667,7 @@
     "/webhooks/{id}": {
       "get": {
         "summary": "Obtener Webhook",
-        "description": "Recuperar un webhook específico por ID",
+        "description": "Recuperar un webhook específico por ID. Si el webhook no pertenece a ningún espacio de trabajo, la operación requiere la clave API de administración de la cuenta. Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Webhooks"
         ],
@@ -17033,6 +17719,32 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "description": "Acceso denegado. El webhook no pertenece a ningún espacio de trabajo (es un webhook a nivel de cuenta), por lo que la operación requiere la clave API de administración de la cuenta (PROTECTED_KEY_REQUIRED). Si el webhook pertenece a otro espacio de trabajo, el uso de una clave de espacio de trabajo se rechaza con FORBIDDEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "protected_key_required": {
+                    "summary": "Se requiere la clave API de administración de la cuenta",
+                    "value": {
+                      "error": "This operation requires a protected workspace API key",
+                      "code": "PROTECTED_KEY_REQUIRED"
+                    }
+                  },
+                  "other_workspace": {
+                    "summary": "La clave del espacio de trabajo no permite acceder a otro espacio de trabajo de la empresa",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -17051,7 +17763,7 @@
       },
       "put": {
         "summary": "Actualizar Webhook",
-        "description": "Actualizar un webhook existente",
+        "description": "Actualizar un webhook existente. Si el webhook no pertenece a ningún espacio de trabajo, la operación requiere la clave API de administración de la cuenta. Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Webhooks"
         ],
@@ -17164,6 +17876,32 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "description": "Acceso denegado. El webhook no pertenece a ningún espacio de trabajo (es un webhook a nivel de cuenta), por lo que la operación requiere la clave API de administración de la cuenta (PROTECTED_KEY_REQUIRED). Si el webhook pertenece a otro espacio de trabajo, el uso de una clave de espacio de trabajo se rechaza con FORBIDDEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "protected_key_required": {
+                    "summary": "Se requiere la clave API de administración de la cuenta",
+                    "value": {
+                      "error": "This operation requires a protected workspace API key",
+                      "code": "PROTECTED_KEY_REQUIRED"
+                    }
+                  },
+                  "other_workspace": {
+                    "summary": "La clave del espacio de trabajo no permite acceder a otro espacio de trabajo de la empresa",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -17182,7 +17920,7 @@
       },
       "delete": {
         "summary": "Eliminar un webhook",
-        "description": "Eliminar de forma lógica un webhook por ID. Esto marca el webhook como eliminado pero conserva los datos.",
+        "description": "Eliminar de forma lógica un webhook por ID. Esto marca el webhook como eliminado pero conserva los datos. Si el webhook no pertenece a ningún espacio de trabajo, la operación requiere la clave API de administración de la cuenta. Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Webhooks"
         ],
@@ -17240,6 +17978,32 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "description": "Acceso denegado. El webhook no pertenece a ningún espacio de trabajo (es un webhook a nivel de cuenta), por lo que la operación requiere la clave API de administración de la cuenta (PROTECTED_KEY_REQUIRED). Si el webhook pertenece a otro espacio de trabajo, el uso de una clave de espacio de trabajo se rechaza con FORBIDDEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "protected_key_required": {
+                    "summary": "Se requiere la clave API de administración de la cuenta",
+                    "value": {
+                      "error": "This operation requires a protected workspace API key",
+                      "code": "PROTECTED_KEY_REQUIRED"
+                    }
+                  },
+                  "other_workspace": {
+                    "summary": "La clave del espacio de trabajo no permite acceder a otro espacio de trabajo de la empresa",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -17260,7 +18024,7 @@
     "/webhooks/{id}/test": {
       "post": {
         "summary": "Probar un webhook",
-        "description": "Enviar una carga de prueba a la URL del webhook para verificar que funciona correctamente",
+        "description": "Enviar una carga de prueba a la URL del webhook para verificar que funciona correctamente. Si el webhook no pertenece a ningún espacio de trabajo, la operación requiere la clave API de administración de la cuenta. Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Webhooks"
         ],
@@ -17326,6 +18090,32 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "description": "Acceso denegado. El webhook no pertenece a ningún espacio de trabajo (es un webhook a nivel de cuenta), por lo que la operación requiere la clave API de administración de la cuenta (PROTECTED_KEY_REQUIRED). Si el webhook pertenece a otro espacio de trabajo, el uso de una clave de espacio de trabajo se rechaza con FORBIDDEN.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "protected_key_required": {
+                    "summary": "Se requiere la clave API de administración de la cuenta",
+                    "value": {
+                      "error": "This operation requires a protected workspace API key",
+                      "code": "PROTECTED_KEY_REQUIRED"
+                    }
+                  },
+                  "other_workspace": {
+                    "summary": "La clave del espacio de trabajo no permite acceder a otro espacio de trabajo de la empresa",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -17346,7 +18136,7 @@
     "/webhooks/rotate-secret": {
       "post": {
         "summary": "Rotar secret de firma del webhook",
-        "description": "Genera un nuevo secreto de firma de webhook para la empresa. Durante los 7 días posteriores a la rotación, Firma también firma las entregas con el secreto anterior en `X-Firma-Signature-Old`. Solo se conserva un secreto anterior: si se vuelve a rotar dentro de esos 7 días, se reemplaza. Un secreto se puede rotar una vez por hora; una segunda llamada dentro de la misma hora devuelve `429` con el código `COOLDOWN_ACTIVE`.",
+        "description": "Genera un nuevo secreto de firma de webhook para la empresa. Durante los 7 días posteriores a la rotación, Firma también firma las entregas con el secreto anterior en `X-Firma-Signature-Old`. Solo se conserva un secreto anterior: si se vuelve a rotar dentro de esos 7 días, se reemplaza. Un secreto se puede rotar una vez por hora; una segunda llamada dentro de la misma hora devuelve `429` con el código `COOLDOWN_ACTIVE`. Requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Webhooks"
         ],
@@ -17393,6 +18183,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "429": {
             "description": "Período de espera activo: el secreto se rotó hace menos de una hora (`COOLDOWN_ACTIVE`), o se superó el límite de tasa de solicitudes (`RATE_LIMIT_EXCEEDED`)",
             "content": {
@@ -17417,7 +18210,7 @@
     "/webhooks/secret-status": {
       "get": {
         "summary": "Obtener estado de rotación del secret del webhook",
-        "description": "Devuelve información sobre el secret de webhook actual, incluyendo el estado de rotación y la expiración del secret anterior, si corresponde.",
+        "description": "Devuelve información sobre el secret de webhook actual, incluyendo el estado de rotación y la expiración del secret anterior, si corresponde. Requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Webhooks"
         ],
@@ -17463,6 +18256,9 @@
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
           },
           "404": {
             "description": "No se encontró configuración de webhook",
@@ -18209,7 +19005,7 @@
     "/company/email-templates": {
       "get": {
         "summary": "Listar plantillas de correo de la empresa",
-        "description": "Obtiene todas las plantillas de correo personalizadas a nivel de empresa. Las plantillas de empresa sirven como valores predeterminados para todos los espacios de trabajo que no tienen plantillas propias.",
+        "description": "Obtiene todas las plantillas de correo personalizadas a nivel de empresa. Las plantillas de empresa sirven como valores predeterminados para todos los espacios de trabajo que no tienen plantillas propias. Requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Email Templates"
         ],
@@ -18232,6 +19028,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
           }
@@ -18249,7 +19048,7 @@
     "/company/email-templates/{email_type}": {
       "put": {
         "summary": "Crear o actualizar plantilla de correo de la empresa",
-        "description": "Crea o actualiza una plantilla de correo a nivel de empresa para un tipo específico. Las plantillas de empresa se usan como valores predeterminados para los espacios de trabajo que no tienen plantillas propias.",
+        "description": "Crea o actualiza una plantilla de correo a nivel de empresa para un tipo específico. Las plantillas de empresa se usan como valores predeterminados para los espacios de trabajo que no tienen plantillas propias. Requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Email Templates"
         ],
@@ -18363,6 +19162,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
           }
@@ -18378,7 +19180,7 @@
       },
       "delete": {
         "summary": "Eliminar plantilla de correo de la empresa",
-        "description": "Elimina una plantilla de correo a nivel de empresa. Los espacios de trabajo volverán a usar la plantilla predeterminada incorporada para este tipo.",
+        "description": "Elimina una plantilla de correo a nivel de empresa. Los espacios de trabajo volverán a usar la plantilla predeterminada incorporada para este tipo. Requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Email Templates"
         ],
@@ -18423,6 +19225,9 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -18443,7 +19248,7 @@
     "/company/signer-terms": {
       "get": {
         "summary": "Listar términos del firmante de la empresa",
-        "description": "Obtiene todos los términos del firmante a nivel de empresa. Los términos del firmante de la empresa sirven como valores predeterminados para los espacios de trabajo que no tienen términos propios.",
+        "description": "Obtiene todos los términos del firmante a nivel de empresa. Los términos del firmante de la empresa sirven como valores predeterminados para los espacios de trabajo que no tienen términos propios. Requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Signer Terms"
         ],
@@ -18467,7 +19272,7 @@
             "$ref": "#/components/responses/UnauthorizedError"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenError"
+            "$ref": "#/components/responses/ProtectedKeyRequired"
           },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
@@ -18486,7 +19291,7 @@
     "/company/signer-terms/{language}": {
       "put": {
         "summary": "Crear o actualizar términos del firmante de la empresa",
-        "description": "Crea o actualiza los términos del firmante a nivel de empresa para un idioma específico. El texto enviado se sanitiza antes de guardarse.",
+        "description": "Crea o actualiza los términos del firmante a nivel de empresa para un idioma específico. El texto enviado se sanitiza antes de guardarse. Requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Signer Terms"
         ],
@@ -18566,7 +19371,7 @@
             "$ref": "#/components/responses/UnauthorizedError"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenError"
+            "$ref": "#/components/responses/ProtectedKeyRequired"
           },
           "429": {
             "$ref": "#/components/responses/RateLimitError"
@@ -18583,7 +19388,7 @@
       },
       "delete": {
         "summary": "Eliminar términos del firmante de la empresa",
-        "description": "Elimina los términos del firmante a nivel de empresa para un idioma específico.",
+        "description": "Elimina los términos del firmante a nivel de empresa para un idioma específico. Requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "tags": [
           "Signer Terms"
         ],
@@ -18638,7 +19443,7 @@
             "$ref": "#/components/responses/UnauthorizedError"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenError"
+            "$ref": "#/components/responses/ProtectedKeyRequired"
           },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
@@ -21922,7 +22727,7 @@
           "Company"
         ],
         "summary": "Subir Logo de la Empresa",
-        "description": "Sube una imagen de logo para la empresa. Acepta PNG o JPEG, máximo 2MB. Reemplaza cualquier logo existente.",
+        "description": "Sube una imagen de logo para la empresa. Acepta PNG o JPEG, máximo 2MB. Reemplaza cualquier logo existente. Requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "operationId": "uploadCompanyLogo",
         "requestBody": {
           "required": true,
@@ -21957,6 +22762,9 @@
           },
           "400": {
             "description": "Archivo inválido (formato incorrecto, demasiado grande o faltante)"
+          },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
           }
         },
         "x-codeSamples": [
@@ -21972,7 +22780,7 @@
           "Company"
         ],
         "summary": "Eliminar Logo de la Empresa",
-        "description": "Elimina el logo de la empresa. Los certificados usarán el logo predeterminado de Firma.",
+        "description": "Elimina el logo de la empresa. Los certificados usarán el logo predeterminado de Firma. Requiere la clave API de administración de la cuenta (la clave API del espacio de trabajo protegido de la empresa). Las claves de otros espacios de trabajo reciben 403 PROTECTED_KEY_REQUIRED.",
         "operationId": "deleteCompanyLogo",
         "responses": {
           "200": {
@@ -21984,6 +22792,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "$ref": "#/components/responses/ProtectedKeyRequired"
           }
         },
         "x-codeSamples": [

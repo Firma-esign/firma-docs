@@ -19,6 +19,8 @@ icon: "wave-pulse"
 
 Par exemple, dans le tableau ci-dessus, vous pouvez effectuer 200 GET par minute par clé API. Chaque [espace de travail](/fr/guides/creating-workspaces) possède sa propre clé API.
 
+Chaque niveau est aussi compté par clé API et par route (méthode et modèle de route) et par minute. Une réponse `429` issue de ce décompte porte `details.scope: "route"`. `GET /signing-requests/status` a sa propre limite de 60 appels par minute par clé API ; consultez [Polling](#polling).
+
 ### En-têtes de Limite de Débit
 
 Chaque réponse de l'API inclut des en-têtes indiquant l'état actuel de votre limite de débit :
@@ -26,14 +28,14 @@ Chaque réponse de l'API inclut des en-têtes indiquant l'état actuel de votre 
 ```http
 X-RateLimit-Limit: 200
 X-RateLimit-Remaining: 195
-X-RateLimit-Reset: 1734451200
+X-RateLimit-Reset: 2026-12-17T16:01:00.000Z
 ```
 
 | En-tête                  | Description                                                    |
 | :------------------------ | :--------------------------------------------------------------- |
 | `X-RateLimit-Limit`       | Nombre maximal de requêtes autorisées par minute pour ce point de terminaison |
 | `X-RateLimit-Remaining`   | Nombre de requêtes restantes dans la fenêtre actuelle             |
-| `X-RateLimit-Reset`       | Horodatage Unix auquel la limite de débit se réinitialise         |
+| `X-RateLimit-Reset`       | Horodatage ISO 8601 en UTC auquel la fenêtre de la limite de débit se réinitialise |
 
 ### Réponse en Cas de Dépassement de la Limite de Débit
 
@@ -41,9 +43,14 @@ Lorsque vous dépassez la limite de débit, l'API renvoie une réponse `429 Too 
 
 ```json
 {
-  "error": "Too Many Requests",
-  "message": "Rate limit exceeded. Please retry after 45 seconds.",
-  "code": "RATE_LIMIT_EXCEEDED"
+  "error": "Rate limit exceeded",
+  "code": "RATE_LIMIT_EXCEEDED",
+  "details": {
+    "limit": 200,
+    "window": "1 minute",
+    "current_count": 201,
+    "retry_after_seconds": 45
+  }
 }
 ```
 
@@ -55,14 +62,29 @@ Retry-After: 45
 
 L'en-tête `Retry-After` indique le nombre de secondes à attendre avant de réessayer.
 
+Lorsque le décompte par route a été atteint, `details.scope` vaut `"route"`. Pour toute réponse `429` qui porte `details.scope`, les en-têtes `X-RateLimit-*` décrivent toujours le niveau par minute du point de terminaison, et non la limite atteinte ; utilisez `Retry-After`.
+
+### Polling
+
+Pour suivre de nombreuses demandes de signature, utilisez les [webhooks](/fr/guides/webhooks) ou lisez leur état en un seul appel au lieu d'appeler `GET /signing-requests/{id}` pour chaque demande.
+
+**Liste des statuts.** `GET /signing-requests/status?ids=<id1>,<id2>` accepte de 1 à 100 ID distincts de demandes de signature, séparés par des virgules, et renvoie pour chaque demande trouvée son `status` dérivé, ses horodatages, `expires_at`, `certificate_ready` et le statut de chaque destinataire et de chaque cachet. Les ID que votre clé API ne peut pas lire figurent dans `not_found`. La route autorise 60 appels par minute par clé API ; une réponse `429` de cette route porte `details.scope: "route"`.
+
+**Demandes de signature clôturées.** Une demande de signature est clôturée lorsqu'elle a été annulée, refusée, qu'elle a expiré ou qu'elle est terminée avec son certificat prêt. Si elle a été clôturée avant le jour UTC en cours, chaque clé API peut la lire 20 fois par jour UTC avec `GET /signing-requests/{id}`, et 20 fois avec `GET /signing-requests/{id}/users`. La lecture suivante renvoie `429` avec le code `READ_LIMIT_EXCEEDED` et `details` contenant `scope` (`settled_request_daily`), `limit`, `current_count`, `signing_request_id`, `status`, `resets_at`, `retry_after_seconds` et `guidance`.
+
+Ne réessayez pas après cette réponse, même si votre client réessaie automatiquement chaque `429` : la demande ne changera plus, et `Retry-After` ne compte que les secondes jusqu'à 00:00 UTC. Téléchargez le document signé avec `GET /signing-requests/{id}/download`, abonnez-vous aux webhooks ou utilisez la liste des statuts.
+
+**Avertissement de polling.** `GET /signing-requests/{id}` et `GET /signing-requests/{id}/users` ajoutent un en-tête `X-Polling-Warning` lorsque votre clé API a lu la demande plus de 100 fois aujourd'hui (`heavy_polling`), ou a lu une demande clôturée avant aujourd'hui plus de 20 fois aujourd'hui alors que la limite quotidienne ne fait qu'avertir (`settled_request_daily_limit`). L'en-tête indique le décompte, la limite et cette page.
+
 ### Bonnes Pratiques pour les Limites de Débit
 
 1. **Surveillez les en-têtes de limite de débit** - Vérifiez `X-RateLimit-Remaining` pour savoir quand vous approchez de la limite
 2. **Implémentez un backoff exponentiel** - Lorsque vous recevez des erreurs 429, attendez progressivement plus longtemps entre les tentatives
 3. **Mettez les réponses en cache** - Stockez les données fréquemment consultées pour réduire les appels API
 4. **Groupez les opérations** - Utilisez les points de terminaison de mise à jour complète (PUT) plutôt que plusieurs requêtes PATCH
-5. **Utilisez les webhooks** - Abonnez-vous aux événements plutôt que d'interroger périodiquement les changements de statut
+5. **Utilisez les webhooks ou la liste des statuts** - Abonnez-vous aux événements, ou lisez jusqu'à 100 demandes de signature en un seul appel avec `GET /signing-requests/status`, plutôt que d'interroger chaque demande périodiquement
 6. **Respectez Retry-After** - Attendez toujours le temps indiqué avant de réessayer
+7. **Ne réessayez jamais `READ_LIMIT_EXCEEDED`** - Une demande de signature clôturée ne changera plus ; cessez de l'interroger
 
 #### Exemple : Gestion des Limites de Débit
 
@@ -73,7 +95,7 @@ async function makeApiRequest(url, options, maxRetries = 3) {
     
     // Check rate limit headers
     const remaining = parseInt(response.headers.get('X-RateLimit-Remaining'));
-    const resetTime = parseInt(response.headers.get('X-RateLimit-Reset'));
+    const resetTime = new Date(response.headers.get('X-RateLimit-Reset')); // ISO 8601, UTC
     
     if (remaining < 10) {
       console.warn(`Rate limit warning: ${remaining} requests remaining`);
@@ -81,6 +103,12 @@ async function makeApiRequest(url, options, maxRetries = 3) {
     
     // Handle rate limit exceeded
     if (response.status === 429) {
+      // A settled signing request will not change: never retry READ_LIMIT_EXCEEDED
+      const body = await response.clone().json().catch(() => ({}));
+      if (body.code === 'READ_LIMIT_EXCEEDED') {
+        return response;
+      }
+
       const retryAfter = parseInt(response.headers.get('Retry-After') || '60');
       console.log(`Rate limited. Retrying after ${retryAfter} seconds...`);
       

@@ -135,6 +135,18 @@ Six événements sont ajoutés : `notary.activated`, `notary.certificate.expirin
 
 Des frais de notaire impayés sont réglés dans la minute qui suit l'arrivée de crédits, avec une nouvelle tentative quotidienne.
 
+### Polling : liste des statuts et limites de lecture
+
+Lisez l'état de nombreuses demandes de signature en un seul appel au lieu d'appeler `GET /signing-requests/{id}` pour chacune. `GET /signing-requests/status?ids=` accepte de 1 à 100 ID distincts de demandes de signature, séparés par des virgules, et renvoie pour chaque demande trouvée son `status` dérivé, `sent_on`, `finished_on`, `cancelled_on`, `declined_on`, `expires_at`, `certificate_ready` et le statut de chaque destinataire et de chaque cachet. Les ID que la clé API ne peut pas lire figurent dans `not_found`. La route autorise 60 appels par minute par clé API ; au-delà, elle renvoie `429` avec le code `RATE_LIMIT_EXCEEDED` et `details.scope: "route"`.
+
+Une demande de signature clôturée avant le jour UTC en cours (annulée, refusée, expirée ou terminée avec son certificat prêt) peut être lue 20 fois par clé API et par jour UTC avec `GET /signing-requests/{id}`, et 20 fois avec `GET /signing-requests/{id}/users`. La lecture suivante renvoie `429` avec le code `READ_LIMIT_EXCEEDED` et un objet `details` contenant `scope: "settled_request_daily"`, `limit`, `current_count`, `signing_request_id`, `status`, `resets_at`, `retry_after_seconds` et `guidance`. Ne réessayez pas après cette réponse : la demande ne changera plus, et `Retry-After` compte les secondes jusqu'à 00:00 UTC. Téléchargez le document signé avec `GET /signing-requests/{id}/download`, abonnez-vous aux webhooks ou utilisez `GET /signing-requests/status`.
+
+Les deux routes de lecture ajoutent un en-tête `X-Polling-Warning` lorsque la clé API a lu la demande plus de 100 fois aujourd'hui (`heavy_polling`), ou a lu une demande clôturée avant aujourd'hui plus de 20 fois aujourd'hui alors que la limite quotidienne ne fait qu'avertir (`settled_request_daily_limit`).
+
+### En-têtes de limite de débit
+
+Les limites par niveau sont aussi comptées par clé API et par route (méthode et modèle de route) et par minute ; une réponse `429` issue de ce décompte porte `details.scope: "route"`. Pour toute réponse `429` avec `details.scope`, les en-têtes `X-RateLimit-*` décrivent toujours le niveau par minute du point de terminaison, et non la limite atteinte. La spécification documente désormais `X-RateLimit-Reset` comme un horodatage ISO 8601 en UTC, la forme envoyée par l'API ; elle indiquait auparavant un horodatage Unix. Consultez [Limites de Débit](/fr/guides/rate-limits#polling).
+
 ### Notes de migration
 
 - Conservez la version 1 de l'API. Ajoutez `notary` en minuscules et `notary_id` au traitement strict des destinataires, puis acceptez les champs de réponse réservés au notaire `signing_url`, `notary_status` et `notary_status_reason` là où ils sont documentés.
@@ -144,6 +156,9 @@ Des frais de notaire impayés sont réglés dans la minute qui suit l'arrivée d
 - Sélectionnez un téléchargement notarial avec `artifact`, gérez les codes `NOTARIZATION_*` et envoyez `document_id` avec `notarized_instrument` pour une demande contenant plusieurs documents.
 - Abonnez les webhooks d'entreprise et d'espace de travail selon les portées des [Événements notariaux](/fr/guides/webhooks#événements-notariaux).
 - Traitez l'interrupteur de l'entreprise, l'interrupteur de la plateforme et une pause multi-documents temporaire comme des états distincts.
+- Pour suivre de nombreuses demandes de signature, utilisez les webhooks ou `GET /signing-requests/status` (jusqu'à 100 ID par appel, 60 appels par minute) au lieu d'appeler `GET /signing-requests/{id}` pour chacune.
+- Ne réessayez jamais une réponse `429` avec le code `READ_LIMIT_EXCEEDED` ; si votre client réessaie chaque `429`, excluez ce code.
+- Interprétez `X-RateLimit-Reset` comme un horodatage ISO 8601.
 
 ---
 
@@ -3208,3 +3223,4 @@ Limites de débit échelonnées selon le type d'opération :
 - Utilisez `notary_status` pour la notarisation et gérez les trois valeurs de `notary_status_reason` lorsqu'il vaut `paused`.
 - Envoyez chaque clé d'idempotence à l'emplacement propre à sa route : l'en-tête `Idempotency-Key` sur `POST /notaries` et le champ de corps `idempotency_key` sur replace-notary.
 - Ajoutez la gestion de la sélection des documents notariaux, des codes `NOTARIZATION_*`, des trois états de désactivation et des six [événements webhook notariaux](/fr/guides/webhooks#événements-notariaux).
+- Suivez de nombreuses demandes de signature avec `GET /signing-requests/status` ou les webhooks, ne réessayez jamais `READ_LIMIT_EXCEEDED` et interprétez `X-RateLimit-Reset` comme un horodatage ISO 8601.

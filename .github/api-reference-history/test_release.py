@@ -1396,6 +1396,11 @@ def _release_date_violations(
     return [] if summary_value == parsed.isoformat() else ["release date"]
 
 
+def _heading_version(line: str):
+    match = re.fullmatch(r"## v(\d+)\.(\d+)\.(\d+)", line)
+    return tuple(int(part) for part in match.groups()) if match else None
+
+
 def notary_changelog_violations(text: str, locale: str, *, released: bool) -> list[str]:
     prefix = f"changelog {locale}: "
     if not isinstance(text, str):
@@ -1412,9 +1417,15 @@ def notary_changelog_violations(text: str, locale: str, *, released: bool) -> li
     first_version = next((i for i, line in enumerate(lines) if line.startswith("## v")), None)
     release_index = next((i for i, line in enumerate(lines) if line == NOTARY_RELEASE_HEADING), None)
     previous_index = next((i for i, line in enumerate(lines) if line == NOTARY_PREVIOUS_HEADING), None)
+    # Only newer releases may stand above the v1.46.0 entry (v1.46.1 and later are added on top of it).
+    newer_above = release_index is not None and all(
+        _heading_version(line) is not None and _heading_version(line) > (1, 46, 0)
+        for line in lines[:release_index]
+        if line.startswith("## v")
+    )
     if (
         first_version is None
-        or lines[first_version] != NOTARY_RELEASE_HEADING
+        or not newer_above
         or release_index is None
         or previous_index is None
         or release_index >= previous_index
@@ -1552,8 +1563,13 @@ def notary_openapi_violations(doc: object) -> list[str]:
     if doc.get("openapi") != "3.0.3":
         violations.append("openapi version")
     info = doc.get("info")
-    if not isinstance(info, dict) or info.get("version") != NOTARY_RELEASE_VERSION:
-        violations.append(f"info.version must be {NOTARY_RELEASE_VERSION}")
+    version = info.get("version") if isinstance(info, dict) else None
+    if not (
+        isinstance(version, str)
+        and re.fullmatch(r"\d{2}\.\d{2}\.\d{2}", version)
+        and _notary_release_is_out(version)
+    ):
+        violations.append(f"info.version must be {NOTARY_RELEASE_VERSION} or later")
     components = doc.get("components")
     schemas = components.get("schemas", {}) if isinstance(components, dict) else {}
     if not isinstance(schemas, dict):
@@ -2380,6 +2396,8 @@ class NotaryReleaseGateTest(unittest.TestCase):
         unprefixed_pause_reason = "- `commission_expired`: Renew the commission."
         wrong_version = copy.deepcopy(doc)
         wrong_version["info"]["version"] = "01.45.00"
+        unpadded_version = copy.deepcopy(doc)
+        unpadded_version["info"]["version"] = "1.46.1"
         with_commission = copy.deepcopy(doc)
         with_commission["paths"]["/webhooks"]["post"]["requestBody"]["content"]["application/json"]["schema"]["properties"]["events"]["items"]["enum"].append("notary.commission.expiring")
         workspace_copy = copy.deepcopy(doc)
@@ -2487,6 +2505,14 @@ class NotaryReleaseGateTest(unittest.TestCase):
                 "out of order",
             ),
             (
+                "older release above the entry",
+                notary_changelog_violations(
+                    en_log.replace(NOTARY_RELEASE_HEADING, "## v1.44.0\n\nOlder.\n\n" + NOTARY_RELEASE_HEADING, 1),
+                    "en", released=False,
+                ),
+                "out of order",
+            ),
+            (
                 "English copied into Spanish",
                 notary_changelog_violations(es_log.replace(es_entry, entry), "es", released=False),
                 "English copied",
@@ -2582,6 +2608,7 @@ class NotaryReleaseGateTest(unittest.TestCase):
                 "document must contain",
             ),
             ("wrong OpenAPI version", notary_openapi_violations(wrong_version), "info.version"),
+            ("unpadded OpenAPI version", notary_openapi_violations(unpadded_version), "info.version"),
             (
                 "commission webhook in OpenAPI",
                 notary_openapi_violations(with_commission),
@@ -2659,7 +2686,7 @@ class NotaryReleaseGateTest(unittest.TestCase):
                 "replace-notary description contains",
             ),
         ]
-        self.assertEqual(len(cases), 36)
+        self.assertEqual(len(cases), 38)
         for name, violations, expected in cases:
             with self.subTest(name):
                 self.assertTrue(

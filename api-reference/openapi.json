@@ -3,7 +3,7 @@
   "info": {
     "title": "Firma Partner API",
     "description": "RESTful API for document signing and template management.\n\n**Authentication**: All endpoints require API key authentication via the `Authorization` header. Use your API key directly without any prefix (e.g., `your-api-key`). The Bearer prefix is optional but not required. The API key of the company's protected workspace is the account admin API key. Account-wide operations require it: creating workspaces; changing company details and logo; company settings, email templates, signer terms and sending domains; account-wide webhooks and the company webhook secret. For these operations, other workspace keys receive 403 with code PROTECTED_KEY_REQUIRED. GET /company returns only id, name and language to them.\n\n**Security Features**:\n- Input validation using Zod schemas with detailed field-level error messages\n- RSA-256 signed JWT tokens for embedded template access\n\n**Rate Limiting**: Rate limits are tiered based on operation type:\n- Read operations (GET): 200 requests per minute\n- Write operations (POST/PUT/PATCH/DELETE): 120 requests per minute\n- Webhook CRUD operations: 60 requests per minute\n- Webhook test: 10 requests per minute\n- API key regeneration/expiration: 1 request per minute\n- Webhook secret rotation: 1 request per minute\n\nWhen rate limits are exceeded, the API returns a `429 Too Many Requests` response with headers:\n- `X-RateLimit-Limit`: Maximum requests per minute for this endpoint\n- `X-RateLimit-Remaining`: Requests remaining in current window\n- `X-RateLimit-Reset`: ISO-8601 UTC timestamp when the limit resets\n- `Retry-After`: Seconds until retry is allowed\n\nThe tier limits are also counted per API key and route (method + route pattern) per minute; a 429 from that count carries `details.scope: \"route\"`. Reads of a settled signing request (`GET /signing-requests/{id}` and `/{id}/users`) are limited to 20 per API key per endpoint per UTC day once the request settled before the current UTC day; the refusal is `429` with code `READ_LIMIT_EXCEEDED`, must not be retried, and names the alternatives: download the signed document with `GET /signing-requests/{id}/download`, subscribe to webhooks, or read up to 100 requests in one call with `GET /signing-requests/status?ids=` (60 calls per minute). On any 429 carrying `details.scope`, the `X-RateLimit-*` headers still describe the per-endpoint per-minute tier, not the limit that fired. More than 100 reads a day of an open request add an `X-Polling-Warning` header.\n\n**Error Handling**: All errors return structured JSON responses with `error` (human-readable message), `code` (machine-readable identifier), and `details` (field-level validation errors when applicable).\n\n**Timestamps**: Every response field documented with the `date-time` format is an ISO 8601 (RFC 3339) date-time string in UTC. The text form varies by field: the fractional seconds have between zero and six digits, and the UTC zone is written as `Z` or as `+00:00`. For example, one response can contain `2026-09-15T13:12:40.686732+00:00`, `2026-09-15T13:12:41.093+00:00` and `2026-09-16T13:12:41.093Z`. Parse timestamps with a standard ISO 8601 parser and do not match them against a fixed format string.\n\n**Embedded Template Integration**: The Firma Template Editor can be embedded in your application using a standalone JavaScript library.\n\n```html\n<!-- Load the Firma Template Editor library -->\n<script src=\"https://api.firma.dev/functions/v1/embed-proxy/template-editor.js\"></script>\n\n<script>\n// Generate JWT token via API first\nfetch('https://api.firma.dev/functions/v1/signing-request-api/generate-template-token', {\n  method: 'POST',\n  headers: {\n    'Authorization': 'YOUR_API_KEY',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n    companies_workspaces_templates_id: 'template-id'\n  })\n})\n.then(res => res.json())\n.then(data => {\n  // Initialize editor with JWT token\n  window.FirmaTemplateEditor.init({\n    container: '#firma-editor-container',\n    jwt: data.token,\n    templateId: 'template-id',\n    theme: 'dark',\n    readOnly: false,\n    onSave: (savedData) => {\n      console.log('Template saved:', savedData);\n    },\n    onError: (error) => {\n      console.error('Editor error:', error);\n    },\n    onLoad: (template) => {\n      console.log('Template loaded:', template);\n    }\n  });\n});\n</script>\n```\n\n**X-Firma-Deprecation Header**: Some seal creation and image update operations return an `X-Firma-Deprecation` response header when called on the edge gateway, indicating the operation should be performed on the primary API host instead.\n\n**Multi-document documents (API 01.39.00, available to every company)**: a template or signing request can hold up to 20 documents. The `/documents` sub-resource routes and the `documents`, `documents_version` and `documents_layout_version` keys are served for every company. While multi-document editing is suspended, parents on the multi-document read-only path keep their single-resource reads and document downloads (a template can still be deleted), but other edits answer `409 MULTI_DOCUMENT_READ_ONLY`; parents on the single-document path have no `/documents` routes (`404 NOT_FOUND`) or multi-document response keys, and list and create responses omit those keys.\n\n**Template seals on create (API 01.39.01)**: creating a signing request from a template with `POST /signing-requests` or `POST /signing-requests/create-and-send` now inherits the template's seal participants, and the template fields that belong to them, when `seal_participants` is absent or `null`. This changes the behaviour of v1 without a version bump; send `seal_participants: []` to create the request with no seals. `POST /templates/{id}/duplicate` also carries the template's seal participants over; see that operation for how it handles seal versions and suspended multi-document editing. `GET /templates/{id}` returns `seal_participants`, and `POST /templates` answers `warnings` when its body contains keys it ignores.\n\n**Notary signing (API 01.46.00)**: This work is additive and API version 1 is unchanged, so every existing endpoint keeps the shapes it has today. A recipient may use the lowercase designation `notary` together with `notary_id`; ordinary recipient shapes are unchanged and only a notary row carries a `https://notary.firma.dev/notary/sign/...` link. `notary_status` is the authoritative notarization status of a request, while the request `status` is derived independently as before. `POST /signing-requests/{id}/replace-notary` replaces the notary after sending and takes an idempotency key in the body. The download names the merged package and the notarized instrument separately; until the selected file is ready, it answers a code for the state of the request, for example 409 `NOTARIZATION_PENDING` while Firma.dev is finishing the document. See the Notaries tag for the feature switches.",
-    "version": "01.46.00",
+    "version": "01.46.01",
     "contact": {
       "name": "API Support",
       "url": "https://firma.com/support"
@@ -3477,7 +3477,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Events that trigger this webhook"
+            "description": "Events this webhook reports"
           },
           "enabled": {
             "type": "boolean",
@@ -4792,7 +4792,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Machine-readable error code Seal-related codes: SEALS_DISABLED, SEAL_ALREADY_REVOKED, SEAL_CREATION_DISABLED_EDGE, SEAL_ERASE_NOT_ELIGIBLE, SEAL_IMAGE_INVALID, SEAL_MUTATION_NOT_ALLOWED, SEAL_NOT_FOUND, SEAL_NO_IMAGE_FIELD, SEAL_ORDER_COLLISION, SEAL_PAUSED, SEAL_SCOPE_FORBIDDEN, SEAL_UNAVAILABLE Multi-document codes: see MultiDocumentErrorCode (41 codes). Access codes: PROTECTED_KEY_REQUIRED."
+            "description": "Machine-readable error code Seal-related codes: SEALS_DISABLED, SEAL_ALREADY_REVOKED, SEAL_CREATION_DISABLED_EDGE, SEAL_ERASE_NOT_ELIGIBLE, SEAL_IMAGE_INVALID, SEAL_MUTATION_NOT_ALLOWED, SEAL_NOT_FOUND, SEAL_NO_IMAGE_FIELD, SEAL_ORDER_COLLISION, SEAL_PAUSED, SEAL_SCOPE_FORBIDDEN, SEAL_UNAVAILABLE Multi-document codes: see MultiDocumentErrorCode (41 codes). Access codes: PROTECTED_KEY_REQUIRED, PROTECTED_WORKSPACE, FORBIDDEN."
           },
           "reason": {
             "$ref": "#/components/schemas/NotaryRefusalReason"
@@ -5596,7 +5596,7 @@
           },
           "status": {
             "type": "string",
-            "description": "Status of the new signing request",
+            "description": "Always `draft`.",
             "example": "draft"
           },
           "workspace_id": {
@@ -10400,7 +10400,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Workspaces retrieved successfully",
+            "description": "Workspaces retrieved successfully. The webhook fields (`webhook_enabled`, `webhook_secret`, `webhook_secret_rotated_at`, `webhook_secret_created_at`, `ignore_company_webhooks`) are not included; read them with `GET /workspaces/{id}`.",
             "headers": {
               "X-RateLimit-Limit": {
                 "schema": {
@@ -10547,7 +10547,7 @@
         },
         "responses": {
           "201": {
-            "description": "Workspace created successfully",
+            "description": "Workspace created successfully. The webhook fields (`webhook_enabled`, `webhook_secret`, `webhook_secret_rotated_at`, `webhook_secret_created_at`, `ignore_company_webhooks`) are not included; read them with `GET /workspaces/{id}`.",
             "headers": {
               "X-RateLimit-Limit": {
                 "schema": {
@@ -10680,6 +10680,32 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "description": "Forbidden: a workspace API key names a workspace other than its own, or the workspace belongs to another company (`FORBIDDEN`). The account admin API key can read every workspace of your company.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "other_workspace": {
+                    "summary": "Workspace key cannot access another workspace in the company",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  },
+                  "other_company": {
+                    "summary": "Workspace belongs to another company",
+                    "value": {
+                      "error": "Access denied",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -10744,7 +10770,7 @@
         },
         "responses": {
           "200": {
-            "description": "Workspace updated successfully",
+            "description": "Workspace updated successfully. The webhook fields (`webhook_enabled`, `webhook_secret`, `webhook_secret_rotated_at`, `webhook_secret_created_at`, `ignore_company_webhooks`) are not included; read them with `GET /workspaces/{id}`.",
             "headers": {
               "X-RateLimit-Limit": {
                 "schema": {
@@ -10780,6 +10806,39 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "description": "Forbidden: the target is the company's protected workspace, which cannot be managed through the API (`PROTECTED_WORKSPACE`), or a workspace API key names a workspace other than its own, or the workspace belongs to another company (`FORBIDDEN`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "protected_workspace": {
+                    "summary": "Update of the protected workspace",
+                    "value": {
+                      "error": "Protected workspace cannot be managed via API. Use the dashboard instead.",
+                      "code": "PROTECTED_WORKSPACE"
+                    }
+                  },
+                  "other_workspace": {
+                    "summary": "Workspace key cannot access another workspace in the company",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  },
+                  "other_company": {
+                    "summary": "Workspace belongs to another company",
+                    "value": {
+                      "error": "Access denied",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -10798,7 +10857,7 @@
       },
       "patch": {
         "summary": "Partially update a workspace",
-        "description": "Update specific workspace fields. Only the name can be updated via API. The protected field is read-only and can only be set during company account creation.",
+        "description": "Update specific workspace fields: `name`, `webhook_enabled` and `ignore_company_webhooks`. Send at least one of them; a body with none of them answers 400. The protected field is read-only and can only be set during company account creation. The protected workspace cannot be updated through the API.",
         "tags": [
           "Workspaces"
         ],
@@ -10830,6 +10889,14 @@
                     "type": "string",
                     "maxLength": 255,
                     "description": "Workspace name"
+                  },
+                  "webhook_enabled": {
+                    "type": "boolean",
+                    "description": "Turns workspace-level webhooks on or off. Turning them on creates the workspace's webhook signing secret when it has none; the response carries it in `webhook_secret`."
+                  },
+                  "ignore_company_webhooks": {
+                    "type": "boolean",
+                    "description": "When true, company-level webhooks do not fire for events in this workspace"
                   }
                 }
               },
@@ -10910,6 +10977,39 @@
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "description": "Forbidden: the target is the company's protected workspace, which cannot be managed through the API (`PROTECTED_WORKSPACE`), or a workspace API key names a workspace other than its own, or the workspace belongs to another company (`FORBIDDEN`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "protected_workspace": {
+                    "summary": "Update of the protected workspace",
+                    "value": {
+                      "error": "Protected workspace cannot be managed via API. Use the dashboard instead.",
+                      "code": "PROTECTED_WORKSPACE"
+                    }
+                  },
+                  "other_workspace": {
+                    "summary": "Workspace key cannot access another workspace in the company",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  },
+                  "other_company": {
+                    "summary": "Workspace belongs to another company",
+                    "value": {
+                      "error": "Access denied",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
           },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
@@ -13275,7 +13375,7 @@
     "/templates/{id}/duplicate": {
       "post": {
         "summary": "Duplicate template into signing request",
-        "description": "Creates a new signing request by duplicating an existing template, including all fields, users, reminders, and settings.\n\n**Seals.** The new signing request carries the template's seal participants and the template fields that belong to them. This operation takes no `seal_participants` key. While multi-document editing is suspended, templates on the multi-document read-only path answer 409 `MULTI_DOCUMENT_READ_ONLY`. For templates on the single-document path during that suspension, a template seal follows the current version of its lineage: if that current version is revoked or deleted, or the lineage has no current version, the call answers 409 `SEAL_UNAVAILABLE` and creates nothing; a seal that the API key's company cannot see, or that is limited to a workspace other than the target workspace, is not copied and neither are its fields, and the 201 lists it in `seal_participants` as a dropped entry; if a seal would be kept while organization seals are not enabled, the call answers 503 `SEALS_DISABLED`; the 201 always carries `seal_participants` (an empty array when the template has no seal participants). For every company during normal operation, the copy attaches the template's stored seal version as it is, the 201 does not carry `seal_participants`, and a seal that was replaced, revoked or deleted since the template was saved fails when the request is sent.",
+        "description": "Creates a new draft signing request from this template, with its document, fields, recipients, CC, reminders and settings. Nothing is sent: send it with `POST /signing-requests/{id}/send` after any edits. A workspace API key creates the request in its own workspace, from a template of that workspace or of your protected workspace. The account admin API key can use any template of your company, and names the target workspace in `workspace_id`: any workspace except the protected one. To copy the template itself into another workspace, use `POST /templates/{id}/copy`.\n\n**Seals.** The new signing request carries the template's seal participants and the template fields that belong to them. This operation takes no `seal_participants` key. While multi-document editing is suspended, templates on the multi-document read-only path answer 409 `MULTI_DOCUMENT_READ_ONLY`. For templates on the single-document path during that suspension, a template seal follows the current version of its lineage: if that current version is revoked or deleted, or the lineage has no current version, the call answers 409 `SEAL_UNAVAILABLE` and creates nothing; a seal that the API key's company cannot see, or that is limited to a workspace other than the target workspace, is not copied and neither are its fields, and the 201 lists it in `seal_participants` as a dropped entry; if a seal would be kept while organization seals are not enabled, the call answers 503 `SEALS_DISABLED`; the 201 always carries `seal_participants` (an empty array when the template has no seal participants). For every company during normal operation, the copy attaches the template's stored seal version as it is, the 201 does not carry `seal_participants`, and a seal that was replaced, revoked or deleted since the template was saved fails when the request is sent.",
         "tags": [
           "Templates"
         ],
@@ -13297,16 +13397,47 @@
           }
         ],
         "requestBody": {
-          "required": false,
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
+                "required": [
+                  "name"
+                ],
                 "properties": {
                   "name": {
                     "type": "string",
+                    "minLength": 1,
                     "maxLength": 255,
-                    "description": "Custom name for the new signing request (defaults to template name)"
+                    "description": "Name of the new signing request"
+                  },
+                  "workspace_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Workspace to create the signing request in; defaults to the API key's own workspace. The account admin API key must set it, to any workspace of your company except the protected one (otherwise 403 `PROTECTED_WORKSPACE`). A workspace API key can name only its own workspace (otherwise 403 `FORBIDDEN`)."
+                  },
+                  "language": {
+                    "type": "string",
+                    "nullable": true,
+                    "enum": [
+                      "en",
+                      "es",
+                      "it",
+                      "pt",
+                      "fr",
+                      "de",
+                      "el",
+                      "ru",
+                      "pl",
+                      "cs",
+                      "sv",
+                      "nl",
+                      "ro",
+                      "nb",
+                      "ca"
+                    ],
+                    "description": "Opt-in email language for this signing request. When set, all signer-facing emails (and their date formatting) use it. Omit or null to fall back to the workspace, then company, default language (unchanged behavior)."
                   }
                 }
               },
@@ -13347,11 +13478,8 @@
               }
             }
           },
-          "401": {
-            "$ref": "#/components/responses/UnauthorizedError"
-          },
-          "403": {
-            "description": "Access to the source template or the target workspace was denied.",
+          "400": {
+            "description": "Missing or invalid name or language, or a malformed JSON body",
             "content": {
               "application/json": {
                 "schema": {
@@ -13360,8 +13488,51 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "description": "Forbidden: the account admin API key did not name a target workspace in `workspace_id`, or named the protected workspace (`PROTECTED_WORKSPACE`); a workspace API key named a workspace other than its own, or the workspace belongs to another company (`FORBIDDEN`); or access to the source template was denied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "protected_workspace": {
+                    "summary": "No target workspace, or the protected workspace, with the account admin API key",
+                    "value": {
+                      "error": "Protected workspace cannot be managed via API. Use the dashboard instead.",
+                      "code": "PROTECTED_WORKSPACE"
+                    }
+                  },
+                  "other_workspace": {
+                    "summary": "Workspace key cannot access another workspace in the company",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  },
+                  "other_company": {
+                    "summary": "Workspace belongs to another company",
+                    "value": {
+                      "error": "Access denied",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "404": {
-            "$ref": "#/components/responses/NotFoundError"
+            "description": "Not found: an unknown template; with a workspace API key, a template of another workspace that isn't your protected workspace; or an unknown or deleted target workspace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
             "description": "Conflict: `SEAL_UNAVAILABLE`, `MULTI_DOCUMENT_READ_ONLY`, `DOCUMENT_SET_BUSY`, `DOCUMENT_SET_INCONSISTENT`, `DOCUMENT_SET_VERSION_CONFLICT`, `DOCUMENT_SET_DISPATCH_STALE`",
@@ -13619,7 +13790,7 @@
       },
       "post": {
         "summary": "Create Signing Request",
-        "description": "Create a new signing request either from a PDF document (document-based) or from an existing template (template-based). For document-based creation, allow_editing_before_sending is automatically set to true. For template-based creation, properties are inherited from the template and can be overridden.\n\n**Temporary ID Pattern**: For document-based creation, you can reference recipients before they're created using temporary IDs (format: 'temp_X' where X is any identifier, e.g., 'temp_1', 'temp_alice'). Use these temporary IDs in recipient.id, field.recipient_id, and reminder.recipient_id. The API validates all references and automatically maps temporary IDs to real UUIDs after recipients are created. The response contains only real UUIDs.\n\n**Temporary ID Validation**: Temporary IDs must start with 'temp_', be unique across all recipients in the request, and all field/reminder references must point to recipients defined in the same request. Invalid format, duplicate IDs, or missing recipient references return a 400 error with detailed validation messages.",
+        "description": "Create a new signing request either from a PDF document (document-based) or from an existing template (template-based). The document is sent inline in `document`, or uploaded first with `POST /documents` and named in `document_id` (one document) or `document_ids` (several documents). For document-based creation, allow_editing_before_sending is automatically set to true. For template-based creation, properties are inherited from the template and can be overridden.\n\n**Temporary ID Pattern**: For document-based creation, you can reference recipients before they're created using temporary IDs (format: 'temp_X' where X is any identifier, e.g., 'temp_1', 'temp_alice'). Use these temporary IDs in recipient.id, field.recipient_id, and reminder.recipient_id. The API validates all references and automatically maps temporary IDs to real UUIDs after recipients are created. The response contains only real UUIDs.\n\n**Temporary ID Validation**: Temporary IDs must start with 'temp_', be unique across all recipients in the request, and all field/reminder references must point to recipients defined in the same request. Invalid format, duplicate IDs, or missing recipient references return a 400 error with detailed validation messages.",
         "tags": [
           "Signing Requests"
         ],
@@ -14059,6 +14230,144 @@
                         "nullable": true
                       }
                     }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "document_id"
+                    ],
+                    "description": "Create signing request from one document uploaded with POST /documents",
+                    "properties": {
+                      "document_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The temporary upload id of one document from `POST /documents`; use it for a document larger than 5 MB. Exactly one of `document`, `document_id`, `document_ids` or `template_id` (`400 CONFLICTING_DOCUMENT_SOURCE`)."
+                      },
+                      "name": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "description": "Name for the signing request"
+                      },
+                      "description": {
+                        "type": "string",
+                        "description": "Description for the signing request"
+                      },
+                      "expiration_hours": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "default": 168,
+                        "maximum": 8760,
+                        "description": "Hours before the request expires, from 0 to 8760 (365 days); 0 means it never expires. The default is 168 hours (7 days)."
+                      },
+                      "recipients": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/Recipient"
+                        },
+                        "description": "Recipients for the signing request. Use temporary IDs (e.g., 'temp_1') in the id field to reference recipients in fields/reminders."
+                      },
+                      "fields": {
+                        "type": "array",
+                        "items": {
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/Field"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "seal_attribute": {
+                                  "type": "string",
+                                  "enum": [
+                                    "display_name",
+                                    "signatory_title",
+                                    null
+                                  ],
+                                  "nullable": true,
+                                  "description": "Which text a seal-owned text field shows: the seal's display name (`display_name`) or the signatory title (`signatory_title`). It applies to a field that a seal participant owns (a field with `seal_participant_temp_id`, or a template field that belongs to a seal participant) and is ignored on any other field. It is stored on the field as `format_rules.sealAttribute`; on a template-based request it replaces the `sealAttribute` that the template field carries and leaves the rest of the template field's `format_rules` unchanged. Any other value answers 400 `VALIDATION_ERROR`; this check applies to every field in the body, whether or not a seal owns it."
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        "description": "Fields to place on the document. Use recipient_id to assign fields to recipients."
+                      },
+                      "anchor_tags": {
+                        "type": "array",
+                        "maxItems": 100,
+                        "items": {
+                          "$ref": "#/components/schemas/AnchorTag"
+                        },
+                        "description": "Anchor tags for automatic field placement. Text markers in the PDF are located and converted to positioned fields. The anchor text is removed from the PDF after processing. Fields created from anchor tags are added alongside any manually specified fields. Only available for document-based creation (not template-based)."
+                      },
+                      "reminders": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/SigningRequestReminder"
+                        },
+                        "description": "Reminders to send to recipients"
+                      },
+                      "settings": {
+                        "$ref": "#/components/schemas/SigningRequestSettings",
+                        "description": "Signing request settings"
+                      },
+                      "language": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                          "en",
+                          "es",
+                          "it",
+                          "pt",
+                          "fr",
+                          "de",
+                          "el",
+                          "ru",
+                          "pl",
+                          "cs",
+                          "sv",
+                          "nl",
+                          "ro",
+                          "nb",
+                          "ca"
+                        ],
+                        "description": "Opt-in email language for this signing request. When set, all signer-facing emails (and their date formatting) use it. Omit or null to fall back to the workspace, then company, default language (unchanged behavior)."
+                      },
+                      "completion_title": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Heading shown on the completion page after signing. Inherits from the workspace, then the company, when omitted or null.",
+                        "maxLength": 200
+                      },
+                      "completion_message": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Body text shown on the completion page after signing. Inherits from the workspace, then the company, when omitted or null.",
+                        "maxLength": 1000
+                      },
+                      "completion_redirect_url": {
+                        "type": "string",
+                        "format": "uri",
+                        "nullable": true,
+                        "description": "URL the signer is redirected to from the completion page. Must use https:// (http://localhost and http://127.0.0.1 are also accepted on test-mode signing requests). Inherits from the workspace, then the company, when omitted or null.",
+                        "maxLength": 2000
+                      },
+                      "completion_redirect_delay": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Seconds the completion page waits before redirecting (0 redirects immediately). Only applies when a redirect URL resolves; the page falls back to 5 seconds when no level sets a delay. Inherits from the workspace, then the company, when omitted or null.",
+                        "minimum": 0,
+                        "maximum": 30
+                      },
+                      "seal_participants": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/SealParticipantInput"
+                        },
+                        "description": "Organization seal participants to include in the signing sequence. `null` is treated like an absent key; any other value that is not an array answers 400 `VALIDATION_ERROR`. The seal `order` values and the recipients' `order` values must form one contiguous sequence starting at 1: a gap answers 400 `INVALID_SIGNING_ORDER`, two of them (recipients or seals) sharing an `order` answer 400 `SEAL_ORDER_COLLISION`, and every recipient needs an `order` when a seal is present. A non-empty array requires organization seals to be enabled; otherwise the call answers 503 `SEALS_DISABLED`.",
+                        "nullable": true
+                      }
+                    }
                   }
                 ],
                 "properties": {
@@ -14284,7 +14593,7 @@
             }
           },
           "400": {
-            "description": "Invalid input - must provide either 'document' or 'template_id', not both. Document must be valid base64-encoded PDF under 6MB request payload (~4.5MB raw). Multi-document: `CONFLICTING_DOCUMENT_SOURCE`, `DUPLICATE_DOCUMENT_ID`, `MAX_DOCUMENTS_EXCEEDED`, `DOCUMENT_UPLOAD_NOT_FOUND`, `ANCHOR_DOCUMENT_REQUIRED`. Organization seals: `VALIDATION_ERROR` when `seal_participants` is neither an array nor `null`, when one of its entries has no `temp_id`, repeats a `temp_id` or has an `order` that is not a positive integer, or when the `seal_attribute` of a field is not `display_name`, `signatory_title` or `null`; `SEAL_UNAVAILABLE` when an entry omits `seal_id` and neither the workspace nor the company has an active default seal; on a document-based request with seal participants, `INVALID_SIGNING_ORDER` when a recipient has no `order` or the recipients and the seals do not form one sequence starting at 1, and `SEAL_ORDER_COLLISION` when two of them (recipients or seals) share an `order`. `MALFORMED_PDF` (see MalformedPdfError) when a page of the PDF has no valid content: `malformed_pages` lists the 1-based page numbers and nothing is written; `document_position` (1-based, request order) names the document, and `document_id` its upload id when it came from `document_id` / `document_ids`. `VALIDATION_ERROR` \"The uploaded document is not a readable PDF\" when the document cannot be read as a PDF (including an encrypted PDF); before 01.40.01 this answered 500.",
+            "description": "Invalid input - must provide exactly one of 'document', 'document_id', 'document_ids' or 'template_id'. Document must be valid base64-encoded PDF under 6MB request payload (~4.5MB raw). Multi-document: `CONFLICTING_DOCUMENT_SOURCE`, `DUPLICATE_DOCUMENT_ID`, `MAX_DOCUMENTS_EXCEEDED`, `DOCUMENT_UPLOAD_NOT_FOUND`, `ANCHOR_DOCUMENT_REQUIRED`. Organization seals: `VALIDATION_ERROR` when `seal_participants` is neither an array nor `null`, when one of its entries has no `temp_id`, repeats a `temp_id` or has an `order` that is not a positive integer, or when the `seal_attribute` of a field is not `display_name`, `signatory_title` or `null`; `SEAL_UNAVAILABLE` when an entry omits `seal_id` and neither the workspace nor the company has an active default seal; on a document-based request with seal participants, `INVALID_SIGNING_ORDER` when a recipient has no `order` or the recipients and the seals do not form one sequence starting at 1, and `SEAL_ORDER_COLLISION` when two of them (recipients or seals) share an `order`. `MALFORMED_PDF` (see MalformedPdfError) when a page of the PDF has no valid content: `malformed_pages` lists the 1-based page numbers and nothing is written; `document_position` (1-based, request order) names the document, and `document_id` its upload id when it came from `document_id` / `document_ids`. `VALIDATION_ERROR` \"The uploaded document is not a readable PDF\" when the document cannot be read as a PDF (including an encrypted PDF); before 01.40.01 this answered 500.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14771,7 +15080,7 @@
                   "document_id": {
                     "type": "string",
                     "format": "uuid",
-                    "description": "ID of a previously uploaded document (mutually exclusive with document and template_id). Obtain by calling POST /documents first.",
+                    "description": "The temporary upload id of one document from `POST /documents`; use it for a document larger than 5 MB. Exactly one of `document`, `document_id`, `document_ids` or `template_id` (`400 CONFLICTING_DOCUMENT_SOURCE`).",
                     "example": "123e4567-e89b-12d3-a456-426614174000"
                   },
                   "language": {
@@ -14859,6 +15168,11 @@
                   {
                     "required": [
                       "document_ids"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "document_id"
                     ]
                   }
                 ]
@@ -23115,7 +23429,7 @@
     "/templates/{id}/copy": {
       "post": {
         "summary": "Copy template to another workspace",
-        "description": "Deep-copies a template (including fields, recipients, CC, reminders, custom field definitions, and the PDF document) to a target workspace within the same company. Requires a company-level (protected) API key. Multi-document (available to every company): the copy of a template with more than one document is a template with ONE document, the merged document of the source; its content and the absolute page numbers of its fields are kept, the per-document labels and positions are not carried. While multi-document editing is suspended, copying a template on the multi-document read-only path answers `409 MULTI_DOCUMENT_READ_ONLY`; other templates use the single-document path.",
+        "description": "Creates a new template in a workspace of your company, as a full copy of this template: its document, fields, recipients, CC, reminders, custom field definitions and seal participants. A seal that isn't available in the target workspace is left out and listed in the response with `dropped: true`. Requires the account admin API key. To start a signing request from a template instead, use `POST /templates/{id}/duplicate`.\n\nMulti-document (available to every company): the copy of a template with more than one document is a template with ONE document, the merged document of the source; its content and the absolute page numbers of its fields are kept, the per-document labels and positions are not carried. While multi-document editing is suspended, copying a template on the multi-document read-only path answers `409 MULTI_DOCUMENT_READ_ONLY`; other templates use the single-document path.",
         "tags": [
           "Templates"
         ],
@@ -23210,7 +23524,7 @@
             "$ref": "#/components/responses/UnauthorizedError"
           },
           "403": {
-            "description": "Protected API key required, or access denied",
+            "description": "Forbidden: this operation requires the account admin API key (`PROTECTED_KEY_REQUIRED`), or access to the template was denied (`ACCESS_DENIED`).",
             "content": {
               "application/json": {
                 "schema": {

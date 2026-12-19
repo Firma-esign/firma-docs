@@ -3,7 +3,7 @@
   "info": {
     "title": "API Partenaire Firma",
     "description": "API RESTful pour la signature de documents et la gestion de modèles.\n\n**Authentification** : Tous les endpoints nécessitent une authentification par clé API via l'en-tête `Authorization`. Utilisez votre clé API directement sans préfixe (par exemple, `your-api-key`). Le préfixe Bearer est optionnel mais pas obligatoire. La clé API de l'espace de travail protégé de l'entreprise est la clé API d'administration du compte. Les opérations à l'échelle du compte l'exigent : la création d'espaces de travail ; la modification des informations et du logo de l'entreprise ; les paramètres, les modèles d'e-mail, les conditions du signataire et les domaines d'envoi de l'entreprise ; les webhooks à l'échelle du compte et le secret de webhook de l'entreprise. Pour ces opérations, les clés des autres espaces de travail reçoivent une réponse 403 avec le code PROTECTED_KEY_REQUIRED. GET /company leur renvoie uniquement id, name et language.\n\n**Fonctionnalités de sécurité** :\n- Validation des entrées avec des schémas Zod incluant des messages d'erreur détaillés au niveau des champs\n- Jetons JWT signés RSA-256 pour l'accès aux modèles intégrés\n\n**Limitation de débit** : Les limites de débit sont hiérarchisées selon le type d'opération :\n- Opérations de lecture (GET) : 200 requêtes par minute\n- Opérations d'écriture (POST/PUT/PATCH/DELETE) : 120 requêtes par minute\n- Opérations CRUD sur les webhooks : 60 requêtes par minute\n- Test de webhook : 10 requêtes par minute\n- Régénération/expiration de clé API : 1 requête par minute\n- Rotation du secret de webhook : 1 requête par minute\n\nLorsque les limites de débit sont dépassées, l'API renvoie une réponse `429 Too Many Requests` avec les en-têtes suivants :\n- `X-RateLimit-Limit` : Nombre maximal de requêtes par minute pour cet endpoint\n- `X-RateLimit-Remaining` : Requêtes restantes dans la fenêtre actuelle\n- `X-RateLimit-Reset` : Horodatage ISO-8601 en UTC de la réinitialisation de la limite\n- `Retry-After` : Secondes à attendre avant de pouvoir réessayer\n\nLes limites par niveau sont aussi comptées par clé API et par route (méthode + modèle de route) et par minute ; une réponse 429 issue de ce décompte porte `details.scope: \"route\"`. Les lectures d'une demande de signature clôturée (`GET /signing-requests/{id}` et `/{id}/users`) sont limitées à 20 par clé API, par endpoint et par jour UTC dès lors que la demande a été clôturée avant le jour UTC en cours ; le refus est une réponse `429` avec le code `READ_LIMIT_EXCEEDED`, ne doit pas faire l'objet d'une nouvelle tentative et indique les alternatives : télécharger le document signé avec `GET /signing-requests/{id}/download`, s'abonner aux webhooks ou lire jusqu'à 100 demandes en un seul appel avec `GET /signing-requests/status?ids=` (60 appels par minute). Pour toute réponse 429 qui porte `details.scope`, les en-têtes `X-RateLimit-*` décrivent toujours le niveau par minute de l'endpoint, et non la limite atteinte. Plus de 100 lectures par jour d'une demande ouverte ajoutent un en-tête `X-Polling-Warning`.\n\n**Gestion des erreurs** : Toutes les erreurs renvoient des réponses JSON structurées avec `error` (message lisible par un humain), `code` (identifiant lisible par une machine) et `details` (erreurs de validation au niveau des champs, le cas échéant).\n\n**Horodatages** : Chaque champ de réponse documenté avec le format `date-time` est une chaîne de date et d'heure ISO 8601 (RFC 3339) en UTC. La forme du texte varie selon le champ : les fractions de seconde comptent entre zéro et six chiffres, et le fuseau UTC s'écrit `Z` ou `+00:00`. Par exemple, une même réponse peut contenir `2026-09-15T13:12:40.686732+00:00`, `2026-09-15T13:12:41.093+00:00` et `2026-09-16T13:12:41.093Z`. Analysez les horodatages avec un analyseur ISO 8601 standard et ne les comparez pas à une chaîne de format fixe.\n\n**Intégration de l'Éditeur de Modèles intégré** : L'Éditeur de Modèles Firma peut être intégré dans votre application à l'aide d'une bibliothèque JavaScript autonome.\n\n```html\n<!-- Charger la bibliothèque de l'Éditeur de Modèles Firma -->\n<script src=\"https://api.firma.dev/functions/v1/embed-proxy/template-editor.js\"></script>\n\n<script>\n// Générer d'abord un jeton JWT via l'API\nfetch('https://api.firma.dev/functions/v1/signing-request-api/generate-template-token', {\n  method: 'POST',\n  headers: {\n    'Authorization': 'YOUR_API_KEY',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n    companies_workspaces_templates_id: 'template-id'\n  })\n})\n.then(res => res.json())\n.then(data => {\n  // Initialiser l'éditeur avec le jeton JWT\n  window.FirmaTemplateEditor.init({\n    container: '#firma-editor-container',\n    jwt: data.token,\n    templateId: 'template-id',\n    theme: 'dark',\n    readOnly: false,\n    onSave: (savedData) => {\n      console.log('Template saved:', savedData);\n    },\n    onError: (error) => {\n      console.error('Editor error:', error);\n    },\n    onLoad: (template) => {\n      console.log('Template loaded:', template);\n    }\n  });\n});\n</script>\n```\n\n**En-tête X-Firma-Deprecation** : Certaines opérations de création de cachet et de mise à jour d'image renvoient un en-tête de réponse `X-Firma-Deprecation` lorsqu'elles sont appelées via l'edge gateway, indiquant que l'opération doit être effectuée sur l'hôte principal de l'API.\n\n**Documents multiples (API 01.39.00, disponible pour toutes les entreprises)** : un modèle ou une demande de signature peut contenir jusqu'à 20 documents. Les routes de la sous-ressource `/documents` et les clés `documents`, `documents_version` et `documents_layout_version` sont servies à toutes les entreprises. Tant que la modification multi-documents est suspendue, les éléments sur le chemin multi-documents en lecture seule conservent les lectures individuelles et les téléchargements de documents (un modèle peut toujours être supprimé), mais les autres modifications répondent `409 MULTI_DOCUMENT_READ_ONLY` ; les éléments sur le chemin à un seul document n'ont ni routes `/documents` (`404 NOT_FOUND`) ni clés de réponse multi-documents, et les réponses de liste et de création omettent ces clés.\n\n**Cachets de modèle à la création (API 01.39.01)** : créer une demande de signature à partir d'un modèle avec `POST /signing-requests` ou `POST /signing-requests/create-and-send` hérite désormais des participants de cachet du modèle, et des champs du modèle qui leur appartiennent, lorsque `seal_participants` est absent ou vaut `null`. Cela change le comportement de v1 sans changement de version ; envoyez `seal_participants: []` pour créer la demande sans cachets. `POST /templates/{id}/duplicate` reporte aussi les participants de cachet du modèle ; consultez cette opération pour voir comment elle gère les versions des cachets et la suspension de la modification multi-documents. `GET /templates/{id}` renvoie `seal_participants`, et `POST /templates` répond `warnings` lorsque son corps contient des clés qu'il ignore.\n\n**Signature notariale (API 01.46.00)** : Cette évolution est additive et la version 1 de l'API reste inchangée ; chaque endpoint existant conserve donc les structures qu'il a aujourd'hui. Un destinataire peut utiliser la désignation en minuscules `notary` avec `notary_id` ; les structures des destinataires ordinaires ne changent pas, et seule une ligne de notaire contient un lien `https://notary.firma.dev/notary/sign/...`. `notary_status` est le statut de référence de la notarisation d'une demande, tandis que le `status` de la demande reste dérivé indépendamment, comme auparavant. `POST /signing-requests/{id}/replace-notary` remplace le notaire après l'envoi et prend une clé d'idempotence dans le corps. Le téléchargement désigne séparément le paquet fusionné et l'instrument notarié ; tant que le fichier sélectionné n'est pas prêt, il renvoie un code correspondant à l'état de la demande, par exemple 409 `NOTARIZATION_PENDING` pendant que Firma.dev finalise le document. Consultez le tag Notaries pour les interrupteurs de la fonctionnalité.",
-    "version": "01.46.00",
+    "version": "01.46.01",
     "contact": {
       "name": "API Support",
       "url": "https://firma.com/support"
@@ -3477,7 +3477,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Événements qui déclenchent ce Webhook"
+            "description": "Événements que ce webhook signale"
           },
           "enabled": {
             "type": "boolean",
@@ -4792,7 +4792,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Code d'erreur lisible par machine. Codes liés aux cachets : SEALS_DISABLED, SEAL_ALREADY_REVOKED, SEAL_CREATION_DISABLED_EDGE, SEAL_ERASE_NOT_ELIGIBLE, SEAL_IMAGE_INVALID, SEAL_MUTATION_NOT_ALLOWED, SEAL_NOT_FOUND, SEAL_NO_IMAGE_FIELD, SEAL_ORDER_COLLISION, SEAL_PAUSED, SEAL_SCOPE_FORBIDDEN, SEAL_UNAVAILABLE Codes multi-documents : voir MultiDocumentErrorCode (41 codes). Codes d'accès : PROTECTED_KEY_REQUIRED."
+            "description": "Code d'erreur lisible par machine. Codes liés aux cachets : SEALS_DISABLED, SEAL_ALREADY_REVOKED, SEAL_CREATION_DISABLED_EDGE, SEAL_ERASE_NOT_ELIGIBLE, SEAL_IMAGE_INVALID, SEAL_MUTATION_NOT_ALLOWED, SEAL_NOT_FOUND, SEAL_NO_IMAGE_FIELD, SEAL_ORDER_COLLISION, SEAL_PAUSED, SEAL_SCOPE_FORBIDDEN, SEAL_UNAVAILABLE Codes multi-documents : voir MultiDocumentErrorCode (41 codes). Codes d'accès : PROTECTED_KEY_REQUIRED, PROTECTED_WORKSPACE, FORBIDDEN."
           },
           "reason": {
             "$ref": "#/components/schemas/NotaryRefusalReason"
@@ -5596,7 +5596,7 @@
           },
           "status": {
             "type": "string",
-            "description": "Statut de la nouvelle demande de signature",
+            "description": "Toujours `draft`.",
             "example": "draft"
           },
           "workspace_id": {
@@ -10400,7 +10400,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Espaces de travail récupérés avec succès",
+            "description": "Espaces de travail récupérés avec succès. Les champs de webhook (`webhook_enabled`, `webhook_secret`, `webhook_secret_rotated_at`, `webhook_secret_created_at`, `ignore_company_webhooks`) ne sont pas inclus ; lisez-les avec `GET /workspaces/{id}`.",
             "headers": {
               "X-RateLimit-Limit": {
                 "schema": {
@@ -10547,7 +10547,7 @@
         },
         "responses": {
           "201": {
-            "description": "Espace de travail créé avec succès",
+            "description": "Espace de travail créé avec succès. Les champs de webhook (`webhook_enabled`, `webhook_secret`, `webhook_secret_rotated_at`, `webhook_secret_created_at`, `ignore_company_webhooks`) ne sont pas inclus ; lisez-les avec `GET /workspaces/{id}`.",
             "headers": {
               "X-RateLimit-Limit": {
                 "schema": {
@@ -10680,6 +10680,32 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "description": "Accès interdit. La clé API d'un espace de travail désigne un espace de travail autre que le sien, ou l'espace de travail appartient à une autre entreprise (`FORBIDDEN`). La clé API d'administration du compte peut lire tous les espaces de travail de votre entreprise.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "other_workspace": {
+                    "summary": "La clé de l'espace de travail ne donne pas accès à un autre espace de travail de l'entreprise",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  },
+                  "other_company": {
+                    "summary": "L'espace de travail appartient à une autre entreprise",
+                    "value": {
+                      "error": "Access denied",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -10744,7 +10770,7 @@
         },
         "responses": {
           "200": {
-            "description": "Espace de travail mis à jour avec succès",
+            "description": "Espace de travail mis à jour avec succès. Les champs de webhook (`webhook_enabled`, `webhook_secret`, `webhook_secret_rotated_at`, `webhook_secret_created_at`, `ignore_company_webhooks`) ne sont pas inclus ; lisez-les avec `GET /workspaces/{id}`.",
             "headers": {
               "X-RateLimit-Limit": {
                 "schema": {
@@ -10780,6 +10806,39 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "description": "Accès interdit. La cible est l'espace de travail protégé de l'entreprise, qui ne peut pas être géré via l'API (`PROTECTED_WORKSPACE`), ou la clé API d'un espace de travail désigne un espace de travail autre que le sien, ou l'espace de travail appartient à une autre entreprise (`FORBIDDEN`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "protected_workspace": {
+                    "summary": "Mise à jour de l'espace de travail protégé",
+                    "value": {
+                      "error": "Protected workspace cannot be managed via API. Use the dashboard instead.",
+                      "code": "PROTECTED_WORKSPACE"
+                    }
+                  },
+                  "other_workspace": {
+                    "summary": "La clé de l'espace de travail ne donne pas accès à un autre espace de travail de l'entreprise",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  },
+                  "other_company": {
+                    "summary": "L'espace de travail appartient à une autre entreprise",
+                    "value": {
+                      "error": "Access denied",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -10798,7 +10857,7 @@
       },
       "patch": {
         "summary": "Mettre à jour partiellement un espace de travail",
-        "description": "Met à jour des champs spécifiques de l'espace de travail. Seul le champ name peut être mis à jour via l'API. Le champ protected est en lecture seule et ne peut être défini que lors de la création du compte de l'entreprise.",
+        "description": "Met à jour des champs spécifiques de l'espace de travail : `name`, `webhook_enabled` et `ignore_company_webhooks`. Envoyez au moins l'un d'eux ; un corps sans aucun d'eux répond 400. Le champ protected est en lecture seule et ne peut être défini que lors de la création du compte de l'entreprise. L'espace de travail protégé ne peut pas être mis à jour via l'API.",
         "tags": [
           "Workspaces"
         ],
@@ -10830,6 +10889,14 @@
                     "type": "string",
                     "maxLength": 255,
                     "description": "Nom de l'espace de travail"
+                  },
+                  "webhook_enabled": {
+                    "type": "boolean",
+                    "description": "Active ou désactive les webhooks au niveau de l'espace de travail. Leur activation crée le secret de signature webhook de l'espace de travail s'il n'en a pas encore ; la réponse le contient dans `webhook_secret`."
+                  },
+                  "ignore_company_webhooks": {
+                    "type": "boolean",
+                    "description": "Si true, les webhooks au niveau de l'entreprise ne se déclenchent pas pour les événements de cet espace de travail"
                   }
                 }
               },
@@ -10910,6 +10977,39 @@
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "description": "Accès interdit. La cible est l'espace de travail protégé de l'entreprise, qui ne peut pas être géré via l'API (`PROTECTED_WORKSPACE`), ou la clé API d'un espace de travail désigne un espace de travail autre que le sien, ou l'espace de travail appartient à une autre entreprise (`FORBIDDEN`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "protected_workspace": {
+                    "summary": "Mise à jour de l'espace de travail protégé",
+                    "value": {
+                      "error": "Protected workspace cannot be managed via API. Use the dashboard instead.",
+                      "code": "PROTECTED_WORKSPACE"
+                    }
+                  },
+                  "other_workspace": {
+                    "summary": "La clé de l'espace de travail ne donne pas accès à un autre espace de travail de l'entreprise",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  },
+                  "other_company": {
+                    "summary": "L'espace de travail appartient à une autre entreprise",
+                    "value": {
+                      "error": "Access denied",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
           },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
@@ -13275,7 +13375,7 @@
     "/templates/{id}/duplicate": {
       "post": {
         "summary": "Dupliquer le modèle en une demande de signature",
-        "description": "Crée une nouvelle demande de signature en dupliquant un modèle existant, y compris tous les champs, utilisateurs, rappels et paramètres.\n\n**Cachets.** La nouvelle demande de signature reprend les participants de cachet du modèle et les champs du modèle qui leur appartiennent. Cette opération n'accepte pas la clé `seal_participants`. Tant que la modification multi-documents est suspendue, les modèles sur le chemin multi-documents en lecture seule répondent 409 `MULTI_DOCUMENT_READ_ONLY`. Pour les modèles sur le chemin à un seul document pendant cette suspension, un cachet de modèle suit la version courante de sa lignée : si cette version courante est révoquée ou supprimée, ou si la lignée n'a pas de version courante, l'appel répond 409 `SEAL_UNAVAILABLE` et ne crée rien ; un cachet que l'entreprise de la clé API ne peut pas voir, ou qui est limité à un espace de travail autre que l'espace de travail cible, n'est pas copié, et ses champs non plus, et le 201 le liste dans `seal_participants` comme une entrée écartée ; si un cachet devait être conservé alors que les cachets d'organisation ne sont pas activés, l'appel répond 503 `SEALS_DISABLED` ; le 201 contient toujours `seal_participants` (un tableau vide lorsque le modèle n'a aucun participant de cachet). Pour toutes les entreprises en fonctionnement normal, la copie rattache telle quelle la version du cachet enregistrée dans le modèle, le 201 ne contient pas `seal_participants`, et un cachet qui a été remplacé, révoqué ou supprimé depuis l'enregistrement du modèle échoue à l'envoi de la demande.",
+        "description": "Crée une nouvelle demande de signature en brouillon à partir de ce modèle, avec son document, ses champs, destinataires, CC, rappels et paramètres. Rien n'est envoyé : envoyez-la avec `POST /signing-requests/{id}/send` après d'éventuelles modifications. La clé API d'un espace de travail crée la demande dans son propre espace de travail, à partir d'un modèle de cet espace de travail ou de votre espace de travail protégé. La clé API d'administration du compte peut utiliser n'importe quel modèle de votre entreprise et désigne l'espace de travail cible dans `workspace_id` : n'importe quel espace de travail sauf l'espace protégé. Pour copier le modèle lui-même dans un autre espace de travail, utilisez `POST /templates/{id}/copy`.\n\n**Cachets.** La nouvelle demande de signature reprend les participants de cachet du modèle et les champs du modèle qui leur appartiennent. Cette opération n'accepte pas la clé `seal_participants`. Tant que la modification multi-documents est suspendue, les modèles sur le chemin multi-documents en lecture seule répondent 409 `MULTI_DOCUMENT_READ_ONLY`. Pour les modèles sur le chemin à un seul document pendant cette suspension, un cachet de modèle suit la version courante de sa lignée : si cette version courante est révoquée ou supprimée, ou si la lignée n'a pas de version courante, l'appel répond 409 `SEAL_UNAVAILABLE` et ne crée rien ; un cachet que l'entreprise de la clé API ne peut pas voir, ou qui est limité à un espace de travail autre que l'espace de travail cible, n'est pas copié, et ses champs non plus, et le 201 le liste dans `seal_participants` comme une entrée écartée ; si un cachet devait être conservé alors que les cachets d'organisation ne sont pas activés, l'appel répond 503 `SEALS_DISABLED` ; le 201 contient toujours `seal_participants` (un tableau vide lorsque le modèle n'a aucun participant de cachet). Pour toutes les entreprises en fonctionnement normal, la copie rattache telle quelle la version du cachet enregistrée dans le modèle, le 201 ne contient pas `seal_participants`, et un cachet qui a été remplacé, révoqué ou supprimé depuis l'enregistrement du modèle échoue à l'envoi de la demande.",
         "tags": [
           "Templates"
         ],
@@ -13297,16 +13397,47 @@
           }
         ],
         "requestBody": {
-          "required": false,
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
+                "required": [
+                  "name"
+                ],
                 "properties": {
                   "name": {
                     "type": "string",
+                    "minLength": 1,
                     "maxLength": 255,
-                    "description": "Nom personnalisé pour la nouvelle demande de signature (par défaut, le nom du modèle)"
+                    "description": "Nom de la nouvelle demande de signature"
+                  },
+                  "workspace_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Espace de travail dans lequel la demande de signature est créée ; par défaut, l'espace de travail de la clé API. La clé API d'administration du compte doit l'indiquer, et il peut s'agir de n'importe quel espace de travail de votre entreprise sauf l'espace protégé (sinon 403 `PROTECTED_WORKSPACE`). La clé API d'un espace de travail ne peut désigner que son propre espace de travail (sinon 403 `FORBIDDEN`)."
+                  },
+                  "language": {
+                    "type": "string",
+                    "nullable": true,
+                    "enum": [
+                      "en",
+                      "es",
+                      "it",
+                      "pt",
+                      "fr",
+                      "de",
+                      "el",
+                      "ru",
+                      "pl",
+                      "cs",
+                      "sv",
+                      "nl",
+                      "ro",
+                      "nb",
+                      "ca"
+                    ],
+                    "description": "Langue facultative des e-mails pour cette demande de signature. Lorsqu'elle est définie, tous les e-mails destinés au signataire (et le format de date) l'utilisent. Omettez-la ou utilisez null pour revenir à la langue par défaut de l'espace de travail, puis de l'entreprise (comportement inchangé)."
                   }
                 }
               },
@@ -13347,11 +13478,8 @@
               }
             }
           },
-          "401": {
-            "$ref": "#/components/responses/UnauthorizedError"
-          },
-          "403": {
-            "description": "L'accès au modèle source ou à l'espace de travail cible a été refusé.",
+          "400": {
+            "description": "Nom ou langue manquant ou invalide, ou corps JSON mal formé",
             "content": {
               "application/json": {
                 "schema": {
@@ -13360,8 +13488,51 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "description": "Accès interdit. La clé API d'administration du compte n'a pas désigné d'espace de travail cible dans `workspace_id`, ou a désigné l'espace de travail protégé (`PROTECTED_WORKSPACE`) ; la clé API d'un espace de travail a désigné un espace de travail autre que le sien, ou l'espace de travail appartient à une autre entreprise (`FORBIDDEN`) ; ou l'accès au modèle source a été refusé.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "protected_workspace": {
+                    "summary": "Aucun espace de travail cible, ou l'espace de travail protégé, avec la clé API d'administration du compte",
+                    "value": {
+                      "error": "Protected workspace cannot be managed via API. Use the dashboard instead.",
+                      "code": "PROTECTED_WORKSPACE"
+                    }
+                  },
+                  "other_workspace": {
+                    "summary": "La clé de l'espace de travail ne donne pas accès à un autre espace de travail de l'entreprise",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  },
+                  "other_company": {
+                    "summary": "L'espace de travail appartient à une autre entreprise",
+                    "value": {
+                      "error": "Access denied",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "404": {
-            "$ref": "#/components/responses/NotFoundError"
+            "description": "Introuvable : un modèle inconnu ; avec la clé API d'un espace de travail, un modèle d'un autre espace de travail qui n'est pas votre espace de travail protégé ; ou un espace de travail cible inconnu ou supprimé.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
             "description": "Conflit : `SEAL_UNAVAILABLE`, `MULTI_DOCUMENT_READ_ONLY`, `DOCUMENT_SET_BUSY`, `DOCUMENT_SET_INCONSISTENT`, `DOCUMENT_SET_VERSION_CONFLICT`, `DOCUMENT_SET_DISPATCH_STALE`",
@@ -13619,7 +13790,7 @@
       },
       "post": {
         "summary": "Créer une Demande de Signature",
-        "description": "Crée une nouvelle demande de signature soit à partir d'un document PDF (basé sur un document), soit à partir d'un modèle existant (basé sur un modèle). Pour une création basée sur un document, allow_editing_before_sending est automatiquement défini sur true. Pour une création basée sur un modèle, les propriétés sont héritées du modèle et peuvent être surchargées.\n\n**Motif d'ID Temporaire** : Pour une création basée sur un document, tu peux référencer des destinataires avant qu'ils soient créés en utilisant des ID temporaires (format : 'temp_X' où X est un identifiant quelconque, par exemple 'temp_1', 'temp_alice'). Utilise ces ID temporaires dans recipient.id, field.recipient_id et reminder.recipient_id. L'API valide toutes les références et fait automatiquement correspondre les ID temporaires aux vrais UUID une fois les destinataires créés. La réponse ne contient que de vrais UUID.\n\n**Validation des ID Temporaires** : Les ID temporaires doivent commencer par 'temp_', être uniques parmi tous les destinataires de la requête, et toutes les références de champ/rappel doivent pointer vers des destinataires définis dans la même requête. Un format invalide, des ID en double ou des références de destinataires manquantes renvoient une erreur 400 avec des messages de validation détaillés.",
+        "description": "Crée une nouvelle demande de signature soit à partir d'un document PDF (basé sur un document), soit à partir d'un modèle existant (basé sur un modèle). Le document est envoyé directement dans `document`, ou téléversé d'abord avec `POST /documents` puis désigné dans `document_id` (un seul document) ou `document_ids` (plusieurs documents). Pour une création basée sur un document, allow_editing_before_sending est automatiquement défini sur true. Pour une création basée sur un modèle, les propriétés sont héritées du modèle et peuvent être surchargées.\n\n**Motif d'ID Temporaire** : Pour une création basée sur un document, vous pouvez référencer des destinataires avant qu'ils soient créés en utilisant des ID temporaires (format : 'temp_X' où X est un identifiant quelconque, par exemple 'temp_1', 'temp_alice'). Utilisez ces ID temporaires dans recipient.id, field.recipient_id et reminder.recipient_id. L'API valide toutes les références et fait automatiquement correspondre les ID temporaires aux vrais UUID une fois les destinataires créés. La réponse ne contient que de vrais UUID.\n\n**Validation des ID Temporaires** : Les ID temporaires doivent commencer par 'temp_', être uniques parmi tous les destinataires de la requête, et toutes les références de champ/rappel doivent pointer vers des destinataires définis dans la même requête. Un format invalide, des ID en double ou des références de destinataires manquantes renvoient une erreur 400 avec des messages de validation détaillés.",
         "tags": [
           "Signing Requests"
         ],
@@ -14059,6 +14230,144 @@
                         "nullable": true
                       }
                     }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "document_id"
+                    ],
+                    "description": "Créer une demande de signature à partir d'un document téléversé avec POST /documents",
+                    "properties": {
+                      "document_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "L'identifiant de téléversement temporaire d'un document issu de `POST /documents` ; utilisez-le pour un document de plus de 5 Mo. Exactement un parmi `document`, `document_id`, `document_ids` ou `template_id` (`400 CONFLICTING_DOCUMENT_SOURCE`)."
+                      },
+                      "name": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "description": "Nom de la Demande de Signature"
+                      },
+                      "description": {
+                        "type": "string",
+                        "description": "Description de la Demande de Signature"
+                      },
+                      "expiration_hours": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "default": 168,
+                        "maximum": 8760,
+                        "description": "Nombre d'heures avant l'expiration de la demande, de 0 à 8760 (365 jours) ; 0 signifie qu'elle n'expire jamais. La valeur par défaut est 168 heures (7 jours)."
+                      },
+                      "recipients": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/Recipient"
+                        },
+                        "description": "Destinataires de la Demande de Signature. Utilise des ID temporaires (ex. 'temp_1') dans le champ id pour référencer les destinataires dans fields/reminders."
+                      },
+                      "fields": {
+                        "type": "array",
+                        "items": {
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/Field"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "seal_attribute": {
+                                  "type": "string",
+                                  "enum": [
+                                    "display_name",
+                                    "signatory_title",
+                                    null
+                                  ],
+                                  "nullable": true,
+                                  "description": "Quel texte affiche un champ de texte propre à un cachet : le nom d'affichage du cachet (`display_name`) ou la fonction du signataire (`signatory_title`). Il s'applique à un champ détenu par un participant de cachet (un champ avec `seal_participant_temp_id`, ou un champ de modèle qui appartient à un participant de cachet) et est ignoré sur tout autre champ. Il est stocké sur le champ sous la forme `format_rules.sealAttribute` ; sur une demande basée sur un modèle, il remplace le `sealAttribute` que porte le champ du modèle et laisse inchangé le reste des `format_rules` du champ du modèle. Toute autre valeur répond 400 `VALIDATION_ERROR` ; cette vérification s'applique à chaque champ du corps, qu'un cachet le détienne ou non."
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        "description": "Champs à placer sur le document. Utilise recipient_id pour assigner les champs aux destinataires."
+                      },
+                      "anchor_tags": {
+                        "type": "array",
+                        "maxItems": 100,
+                        "items": {
+                          "$ref": "#/components/schemas/AnchorTag"
+                        },
+                        "description": "Balises d'ancrage pour le placement automatique des champs. Les marqueurs de texte dans le PDF sont localisés et convertis en champs positionnés. Le texte d'ancrage est supprimé du PDF après traitement. Les champs créés à partir de balises d'ancrage sont ajoutés en plus des champs spécifiés manuellement. Disponible uniquement pour la création basée sur un document (pas basée sur un modèle)."
+                      },
+                      "reminders": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/SigningRequestReminder"
+                        },
+                        "description": "Rappels à envoyer aux destinataires"
+                      },
+                      "settings": {
+                        "$ref": "#/components/schemas/SigningRequestSettings",
+                        "description": "Paramètres de la demande de signature"
+                      },
+                      "language": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                          "en",
+                          "es",
+                          "it",
+                          "pt",
+                          "fr",
+                          "de",
+                          "el",
+                          "ru",
+                          "pl",
+                          "cs",
+                          "sv",
+                          "nl",
+                          "ro",
+                          "nb",
+                          "ca"
+                        ],
+                        "description": "Langue facultative des e-mails pour cette demande de signature. Lorsqu'elle est définie, tous les e-mails destinés au signataire (et le format de date) l'utilisent. Omettez-la ou utilisez null pour revenir à la langue par défaut de l'espace de travail, puis de l'entreprise (comportement inchangé)."
+                      },
+                      "completion_title": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Titre affiché sur la page de finalisation après la signature. Hérite de l'espace de travail, puis de l'entreprise, lorsqu'il est omis ou null.",
+                        "maxLength": 200
+                      },
+                      "completion_message": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Texte principal affiché sur la page de finalisation après la signature. Hérite de l'espace de travail, puis de l'entreprise, lorsqu'il est omis ou null.",
+                        "maxLength": 1000
+                      },
+                      "completion_redirect_url": {
+                        "type": "string",
+                        "format": "uri",
+                        "nullable": true,
+                        "description": "URL vers laquelle le signataire est redirigé depuis la page de finalisation. Doit utiliser https:// (http://localhost et http://127.0.0.1 sont également acceptés sur les demandes de signature en mode test). Hérite de l'espace de travail, puis de l'entreprise, lorsqu'elle est omise ou null.",
+                        "maxLength": 2000
+                      },
+                      "completion_redirect_delay": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Secondes d'attente de la page de finalisation avant redirection (0 redirige immédiatement). S'applique uniquement lorsqu'une URL de redirection est résolue ; la page utilise 5 secondes lorsqu'aucun niveau ne définit de délai. Hérite de l'espace de travail, puis de l'entreprise, lorsqu'il est omis ou null.",
+                        "minimum": 0,
+                        "maximum": 30
+                      },
+                      "seal_participants": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/SealParticipantInput"
+                        },
+                        "description": "Participants de cachet d'organisation à inclure dans la séquence de signature. `null` est traité comme une clé absente ; toute autre valeur qui n'est pas un tableau répond 400 `VALIDATION_ERROR`. Les valeurs `order` des cachets et les valeurs `order` des destinataires doivent former une seule séquence contiguë commençant à 1 : un trou répond 400 `INVALID_SIGNING_ORDER`, deux d'entre eux (destinataires ou cachets) qui partagent un `order` répondent 400 `SEAL_ORDER_COLLISION`, et chaque destinataire a besoin d'un `order` lorsqu'un cachet est présent. Un tableau non vide exige que les cachets d'organisation soient activés ; sinon l'appel répond 503 `SEALS_DISABLED`.",
+                        "nullable": true
+                      }
+                    }
                   }
                 ],
                 "properties": {
@@ -14284,7 +14593,7 @@
             }
           },
           "400": {
-            "description": "Entrée invalide - vous devez fournir soit 'document' soit 'template_id', pas les deux. Le document doit être un PDF valide encodé en base64 sous 6 Mo de charge utile de requête (~4,5 Mo bruts). Multi-documents : `CONFLICTING_DOCUMENT_SOURCE`, `DUPLICATE_DOCUMENT_ID`, `MAX_DOCUMENTS_EXCEEDED`, `DOCUMENT_UPLOAD_NOT_FOUND`, `ANCHOR_DOCUMENT_REQUIRED`. Cachets d'organisation : `VALIDATION_ERROR` lorsque `seal_participants` n'est ni un tableau ni `null`, lorsque l'une de ses entrées n'a pas de `temp_id`, répète un `temp_id` ou a un `order` qui n'est pas un entier positif, ou lorsque le `seal_attribute` d'un champ n'est ni `display_name`, ni `signatory_title`, ni `null` ; `SEAL_UNAVAILABLE` lorsqu'une entrée omet `seal_id` et que ni l'espace de travail ni l'entreprise n'ont de cachet par défaut actif ; sur une demande basée sur un document avec des participants de cachet, `INVALID_SIGNING_ORDER` lorsqu'un destinataire n'a pas d'`order` ou que les destinataires et les cachets ne forment pas une seule séquence commençant à 1, et `SEAL_ORDER_COLLISION` lorsque deux d'entre eux (destinataires ou cachets) partagent un `order`. `MALFORMED_PDF` (consultez MalformedPdfError) lorsqu'une page du PDF n'a aucun contenu valide : `malformed_pages` liste les numéros de page (indexés à partir de 1) et rien n'est écrit ; `document_position` (indexé à partir de 1, dans l'ordre de la requête) désigne le document, et `document_id` son identifiant de téléversement lorsqu'il provient de `document_id` / `document_ids`. `VALIDATION_ERROR` \"The uploaded document is not a readable PDF\" lorsque le document ne peut pas être lu comme un PDF (y compris un PDF chiffré) ; avant 01.40.01, cela répondait 500.",
+            "description": "Entrée invalide - vous devez fournir exactement un parmi 'document', 'document_id', 'document_ids' ou 'template_id'. Le document doit être un PDF valide encodé en base64 sous 6 Mo de charge utile de requête (~4,5 Mo bruts). Multi-documents : `CONFLICTING_DOCUMENT_SOURCE`, `DUPLICATE_DOCUMENT_ID`, `MAX_DOCUMENTS_EXCEEDED`, `DOCUMENT_UPLOAD_NOT_FOUND`, `ANCHOR_DOCUMENT_REQUIRED`. Cachets d'organisation : `VALIDATION_ERROR` lorsque `seal_participants` n'est ni un tableau ni `null`, lorsque l'une de ses entrées n'a pas de `temp_id`, répète un `temp_id` ou a un `order` qui n'est pas un entier positif, ou lorsque le `seal_attribute` d'un champ n'est ni `display_name`, ni `signatory_title`, ni `null` ; `SEAL_UNAVAILABLE` lorsqu'une entrée omet `seal_id` et que ni l'espace de travail ni l'entreprise n'ont de cachet par défaut actif ; sur une demande basée sur un document avec des participants de cachet, `INVALID_SIGNING_ORDER` lorsqu'un destinataire n'a pas d'`order` ou que les destinataires et les cachets ne forment pas une seule séquence commençant à 1, et `SEAL_ORDER_COLLISION` lorsque deux d'entre eux (destinataires ou cachets) partagent un `order`. `MALFORMED_PDF` (consultez MalformedPdfError) lorsqu'une page du PDF n'a aucun contenu valide : `malformed_pages` liste les numéros de page (indexés à partir de 1) et rien n'est écrit ; `document_position` (indexé à partir de 1, dans l'ordre de la requête) désigne le document, et `document_id` son identifiant de téléversement lorsqu'il provient de `document_id` / `document_ids`. `VALIDATION_ERROR` \"The uploaded document is not a readable PDF\" lorsque le document ne peut pas être lu comme un PDF (y compris un PDF chiffré) ; avant 01.40.01, cela répondait 500.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14771,7 +15080,7 @@
                   "document_id": {
                     "type": "string",
                     "format": "uuid",
-                    "description": "ID d'un document précédemment téléversé (mutuellement exclusif avec document et template_id). À obtenir en appelant d'abord POST /documents.",
+                    "description": "L'identifiant de téléversement temporaire d'un document issu de `POST /documents` ; utilisez-le pour un document de plus de 5 Mo. Exactement un parmi `document`, `document_id`, `document_ids` ou `template_id` (`400 CONFLICTING_DOCUMENT_SOURCE`).",
                     "example": "123e4567-e89b-12d3-a456-426614174000"
                   },
                   "language": {
@@ -14859,6 +15168,11 @@
                   {
                     "required": [
                       "document_ids"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "document_id"
                     ]
                   }
                 ]
@@ -23115,7 +23429,7 @@
     "/templates/{id}/copy": {
       "post": {
         "summary": "Copier le modèle vers un autre espace de travail",
-        "description": "Crée une copie complète d'un modèle (y compris les champs, destinataires, CC, rappels, définitions de champs personnalisés et le document PDF) dans un espace de travail cible de la même entreprise. Nécessite une clé API protégée au niveau de l'entreprise. Multi-documents (disponible pour toutes les entreprises) : la copie d'un modèle comportant plus d'un document est un modèle à UN seul document, le document fusionné de la source ; son contenu et les numéros de page absolus de ses champs sont conservés, mais pas les libellés ni les positions propres à chaque document. Tant que la modification multi-documents est suspendue, la copie d'un modèle sur le chemin multi-documents en lecture seule répond `409 MULTI_DOCUMENT_READ_ONLY` ; les autres modèles utilisent le chemin à un seul document.",
+        "description": "Crée un nouveau modèle dans un espace de travail de votre entreprise, comme copie complète de ce modèle : son document, ses champs, destinataires, CC, rappels, définitions de champs personnalisés et participants de cachet. Un cachet qui n'est pas disponible dans l'espace de travail cible est écarté et listé dans la réponse avec `dropped: true`. Nécessite la clé API d'administration du compte. Pour créer plutôt une demande de signature à partir d'un modèle, utilisez `POST /templates/{id}/duplicate`.\n\nMulti-documents (disponible pour toutes les entreprises) : la copie d'un modèle comportant plus d'un document est un modèle à UN seul document, le document fusionné de la source ; son contenu et les numéros de page absolus de ses champs sont conservés, mais pas les libellés ni les positions propres à chaque document. Tant que la modification multi-documents est suspendue, la copie d'un modèle sur le chemin multi-documents en lecture seule répond `409 MULTI_DOCUMENT_READ_ONLY` ; les autres modèles utilisent le chemin à un seul document.",
         "tags": [
           "Templates"
         ],
@@ -23210,7 +23524,7 @@
             "$ref": "#/components/responses/UnauthorizedError"
           },
           "403": {
-            "description": "Clé API protégée requise, ou accès refusé",
+            "description": "Accès interdit. Cette opération nécessite la clé API d'administration du compte (`PROTECTED_KEY_REQUIRED`), ou l'accès au modèle a été refusé (`ACCESS_DENIED`).",
             "content": {
               "application/json": {
                 "schema": {

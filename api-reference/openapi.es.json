@@ -3,7 +3,7 @@
   "info": {
     "title": "API de Socios de Firma",
     "description": "API RESTful para firma de documentos y gestión de plantillas.\n\n**Autenticación**: Todos los endpoints requieren autenticación mediante clave API a través del encabezado `Authorization`. Usa tu clave API directamente sin ningún prefijo (por ejemplo, `your-api-key`). El prefijo Bearer es opcional pero no obligatorio. La clave API del espacio de trabajo protegido de la empresa es la clave API de administración de la cuenta. Las operaciones a nivel de cuenta la requieren: la creación de espacios de trabajo; los cambios en los datos y el logotipo de la empresa; la configuración, las plantillas de correo electrónico, los términos del firmante y los dominios de envío de la empresa; los webhooks a nivel de cuenta y el secreto de webhook de la empresa. En estas operaciones, las claves de otros espacios de trabajo reciben una respuesta 403 con el código PROTECTED_KEY_REQUIRED. GET /company solo les devuelve id, name y language.\n\n**Características de Seguridad**:\n- Validación de entrada usando esquemas Zod con mensajes de error detallados a nivel de campo\n- Tokens JWT firmados con RSA-256 para el acceso al Editor de Plantillas incrustado\n\n**Límite de Solicitudes**: Los límites de solicitudes están escalonados según el tipo de operación:\n- Operaciones de lectura (GET): 200 solicitudes por minuto\n- Operaciones de escritura (POST/PUT/PATCH/DELETE): 120 solicitudes por minuto\n- Operaciones CRUD de webhooks: 60 solicitudes por minuto\n- Prueba de webhook: 10 solicitudes por minuto\n- Regeneración/expiración de clave API: 1 solicitud por minuto\n- Rotación de secreto de webhook: 1 solicitud por minuto\n\nCuando se superan los límites de solicitudes, la API devuelve una respuesta `429 Too Many Requests` con los encabezados:\n- `X-RateLimit-Limit`: Máximo de solicitudes por minuto para este endpoint\n- `X-RateLimit-Remaining`: Solicitudes restantes en la ventana actual\n- `X-RateLimit-Reset`: Marca de tiempo ISO-8601 en UTC de cuándo se restablece el límite\n- `Retry-After`: Segundos hasta que se permita reintentar\n\nLos límites por nivel también se cuentan por clave API y por ruta (método + patrón de ruta) por minuto; un 429 debido a ese recuento lleva `details.scope: \"route\"`. Las lecturas de una solicitud de firma cerrada (`GET /signing-requests/{id}` y `/{id}/users`) se limitan a 20 por clave API, por endpoint y por día UTC cuando la solicitud se cerró antes del día UTC en curso; el rechazo es un `429` con el código `READ_LIMIT_EXCEEDED`, no debe reintentarse e indica las alternativas: descargar el documento firmado con `GET /signing-requests/{id}/download`, suscribirse a los webhooks o leer hasta 100 solicitudes en una sola llamada con `GET /signing-requests/status?ids=` (60 llamadas por minuto). En cualquier 429 que lleve `details.scope`, los encabezados `X-RateLimit-*` siguen describiendo el nivel por minuto del endpoint, no el límite alcanzado. Más de 100 lecturas al día de una solicitud abierta añaden el encabezado `X-Polling-Warning`.\n\n**Manejo de Errores**: Todos los errores devuelven respuestas JSON estructuradas con `error` (mensaje legible para humanos), `code` (identificador legible por máquina) y `details` (errores de validación a nivel de campo cuando corresponda).\n\n**Marcas de tiempo**: Cada campo de respuesta documentado con el formato `date-time` es una cadena de fecha y hora ISO 8601 (RFC 3339) en UTC. La forma del texto varía según el campo: los segundos fraccionarios tienen entre cero y seis dígitos, y la zona UTC se escribe como `Z` o como `+00:00`. Por ejemplo, una misma respuesta puede contener `2026-09-15T13:12:40.686732+00:00`, `2026-09-15T13:12:41.093+00:00` y `2026-09-16T13:12:41.093Z`. Analiza las marcas de tiempo con un analizador ISO 8601 estándar y no las compares con una cadena de formato fija.\n\n**Integración del Editor de Plantillas Incrustado**: El Editor de Plantillas de Firma se puede incrustar en tu aplicación usando una biblioteca JavaScript independiente.\n\n```html\n<!-- Carga la biblioteca del Editor de Plantillas de Firma -->\n<script src=\"https://api.firma.dev/functions/v1/embed-proxy/template-editor.js\"></script>\n\n<script>\n// Genera el token JWT vía API primero\nfetch('https://api.firma.dev/functions/v1/signing-request-api/generate-template-token', {\n  method: 'POST',\n  headers: {\n    'Authorization': 'YOUR_API_KEY',\n    'Content-Type': 'application/json'\n  },\n  body: JSON.stringify({\n    companies_workspaces_templates_id: 'template-id'\n  })\n})\n.then(res => res.json())\n.then(data => {\n  // Inicializa el editor con el token JWT\n  window.FirmaTemplateEditor.init({\n    container: '#firma-editor-container',\n    jwt: data.token,\n    templateId: 'template-id',\n    theme: 'dark',\n    readOnly: false,\n    onSave: (savedData) => {\n      console.log('Template saved:', savedData);\n    },\n    onError: (error) => {\n      console.error('Editor error:', error);\n    },\n    onLoad: (template) => {\n      console.log('Template loaded:', template);\n    }\n  });\n});\n</script>\n```\n\n**Encabezado X-Firma-Deprecation**: Algunas operaciones de creación de sellos y de actualización de imagen devuelven un encabezado de respuesta `X-Firma-Deprecation` cuando se invocan a través del edge gateway, indicando que la operación debe realizarse en el host principal de la API.\n\n**Documentos múltiples (API 01.39.00, disponible para todas las empresas)**: una plantilla o solicitud de firma puede contener hasta 20 documentos. Las rutas del subrecurso `/documents` y las claves `documents`, `documents_version` y `documents_layout_version` se ofrecen a todas las empresas. Mientras la edición multidocumento está suspendida, los elementos en la ruta multidocumento de solo lectura conservan las lecturas individuales y las descargas de documentos (una plantilla aún se puede eliminar), pero las demás modificaciones responden `409 MULTI_DOCUMENT_READ_ONLY`; los elementos en la ruta de un solo documento no tienen rutas `/documents` (`404 NOT_FOUND`) ni claves de respuesta multidocumento, y las respuestas de listado y creación omiten esas claves.\n\n**Sellos de plantilla al crear (API 01.39.01)**: crear una solicitud de firma a partir de una plantilla con `POST /signing-requests` o `POST /signing-requests/create-and-send` ahora hereda los participantes de sello de la plantilla, y los campos de la plantilla que les pertenecen, cuando `seal_participants` está ausente o es `null`. Esto cambia el comportamiento de v1 sin incrementar la versión; envía `seal_participants: []` para crear la solicitud sin sellos. `POST /templates/{id}/duplicate` también traslada los participantes de sello de la plantilla; consulta esa operación para ver cómo gestiona las versiones de los sellos y la suspensión de la edición multidocumento. `GET /templates/{id}` devuelve `seal_participants`, y `POST /templates` responde `warnings` cuando su cuerpo contiene claves que ignora.\n\n**Firma notarial (API 01.46.00)**: Este trabajo es aditivo y la versión 1 de la API no cambia, por lo que todos los endpoints existentes conservan las estructuras que tienen hoy. Un destinatario puede usar la designación en minúsculas `notary` junto con `notary_id`; las estructuras de los destinatarios ordinarios no cambian y solo una fila de notario incluye un enlace `https://notary.firma.dev/notary/sign/...`. `notary_status` es el estado autoritativo de la notarización de una solicitud, mientras que el `status` de la solicitud se sigue derivando de forma independiente, como antes. `POST /signing-requests/{id}/replace-notary` reemplaza al notario después del envío y recibe una clave de idempotencia en el cuerpo. La descarga distingue el paquete combinado y el instrumento notarial; hasta que el archivo seleccionado esté listo, responde con un código que indica el estado de la solicitud, por ejemplo 409 `NOTARIZATION_PENDING` mientras Firma.dev termina el documento. Consulta la etiqueta Notaries para ver los interruptores de la función.",
-    "version": "01.46.00",
+    "version": "01.46.01",
     "contact": {
       "name": "API Support",
       "url": "https://firma.com/support"
@@ -3477,7 +3477,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Eventos que activan este Webhook"
+            "description": "Eventos que notifica este webhook"
           },
           "enabled": {
             "type": "boolean",
@@ -4792,7 +4792,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Código de error legible por máquina. Códigos relacionados con sellos: SEALS_DISABLED, SEAL_ALREADY_REVOKED, SEAL_CREATION_DISABLED_EDGE, SEAL_ERASE_NOT_ELIGIBLE, SEAL_IMAGE_INVALID, SEAL_MUTATION_NOT_ALLOWED, SEAL_NOT_FOUND, SEAL_NO_IMAGE_FIELD, SEAL_ORDER_COLLISION, SEAL_PAUSED, SEAL_SCOPE_FORBIDDEN, SEAL_UNAVAILABLE Códigos multidocumento: consulte MultiDocumentErrorCode (41 códigos). Códigos de acceso: PROTECTED_KEY_REQUIRED."
+            "description": "Código de error legible por máquina. Códigos relacionados con sellos: SEALS_DISABLED, SEAL_ALREADY_REVOKED, SEAL_CREATION_DISABLED_EDGE, SEAL_ERASE_NOT_ELIGIBLE, SEAL_IMAGE_INVALID, SEAL_MUTATION_NOT_ALLOWED, SEAL_NOT_FOUND, SEAL_NO_IMAGE_FIELD, SEAL_ORDER_COLLISION, SEAL_PAUSED, SEAL_SCOPE_FORBIDDEN, SEAL_UNAVAILABLE Códigos multidocumento: consulte MultiDocumentErrorCode (41 códigos). Códigos de acceso: PROTECTED_KEY_REQUIRED, PROTECTED_WORKSPACE, FORBIDDEN."
           },
           "reason": {
             "$ref": "#/components/schemas/NotaryRefusalReason"
@@ -5596,7 +5596,7 @@
           },
           "status": {
             "type": "string",
-            "description": "Estado de la nueva solicitud de firma",
+            "description": "Siempre `draft`.",
             "example": "draft"
           },
           "workspace_id": {
@@ -10400,7 +10400,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Espacios de trabajo obtenidos correctamente",
+            "description": "Espacios de trabajo obtenidos correctamente. Los campos de webhook (`webhook_enabled`, `webhook_secret`, `webhook_secret_rotated_at`, `webhook_secret_created_at`, `ignore_company_webhooks`) no se incluyen; léelos con `GET /workspaces/{id}`.",
             "headers": {
               "X-RateLimit-Limit": {
                 "schema": {
@@ -10547,7 +10547,7 @@
         },
         "responses": {
           "201": {
-            "description": "Espacio de trabajo creado correctamente",
+            "description": "Espacio de trabajo creado correctamente. Los campos de webhook (`webhook_enabled`, `webhook_secret`, `webhook_secret_rotated_at`, `webhook_secret_created_at`, `ignore_company_webhooks`) no se incluyen; léelos con `GET /workspaces/{id}`.",
             "headers": {
               "X-RateLimit-Limit": {
                 "schema": {
@@ -10680,6 +10680,32 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "description": "Acceso denegado. La clave API de un espacio de trabajo indica un espacio de trabajo distinto del suyo, o el espacio de trabajo pertenece a otra empresa (`FORBIDDEN`). La clave API de administración de la cuenta puede leer todos los espacios de trabajo de tu empresa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "other_workspace": {
+                    "summary": "La clave del espacio de trabajo no permite acceder a otro espacio de trabajo de la empresa",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  },
+                  "other_company": {
+                    "summary": "El espacio de trabajo pertenece a otra empresa",
+                    "value": {
+                      "error": "Access denied",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -10744,7 +10770,7 @@
         },
         "responses": {
           "200": {
-            "description": "Espacio de trabajo actualizado exitosamente",
+            "description": "Espacio de trabajo actualizado exitosamente. Los campos de webhook (`webhook_enabled`, `webhook_secret`, `webhook_secret_rotated_at`, `webhook_secret_created_at`, `ignore_company_webhooks`) no se incluyen; léelos con `GET /workspaces/{id}`.",
             "headers": {
               "X-RateLimit-Limit": {
                 "schema": {
@@ -10780,6 +10806,39 @@
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
           },
+          "403": {
+            "description": "Acceso denegado. El destino es el espacio de trabajo protegido de la empresa, que no se puede gestionar a través de la API (`PROTECTED_WORKSPACE`), o la clave API de un espacio de trabajo indica un espacio de trabajo distinto del suyo, o el espacio de trabajo pertenece a otra empresa (`FORBIDDEN`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "protected_workspace": {
+                    "summary": "Actualización del espacio de trabajo protegido",
+                    "value": {
+                      "error": "Protected workspace cannot be managed via API. Use the dashboard instead.",
+                      "code": "PROTECTED_WORKSPACE"
+                    }
+                  },
+                  "other_workspace": {
+                    "summary": "La clave del espacio de trabajo no permite acceder a otro espacio de trabajo de la empresa",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  },
+                  "other_company": {
+                    "summary": "El espacio de trabajo pertenece a otra empresa",
+                    "value": {
+                      "error": "Access denied",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
           },
@@ -10798,7 +10857,7 @@
       },
       "patch": {
         "summary": "Actualizar parcialmente un espacio de trabajo",
-        "description": "Actualiza campos específicos del espacio de trabajo. Solo se puede actualizar el name a través de la API. El campo protected es de solo lectura y solo puede establecerse durante la creación de la cuenta de empresa.",
+        "description": "Actualiza campos específicos del espacio de trabajo: `name`, `webhook_enabled` y `ignore_company_webhooks`. Envía al menos uno de ellos; un cuerpo sin ninguno de ellos responde 400. El campo protected es de solo lectura y solo puede establecerse durante la creación de la cuenta de empresa. El espacio de trabajo protegido no se puede actualizar a través de la API.",
         "tags": [
           "Workspaces"
         ],
@@ -10830,6 +10889,14 @@
                     "type": "string",
                     "maxLength": 255,
                     "description": "Nombre del espacio de trabajo"
+                  },
+                  "webhook_enabled": {
+                    "type": "boolean",
+                    "description": "Activa o desactiva los webhooks a nivel de espacio de trabajo. Al activarlos se crea el secreto de firma de webhook del espacio de trabajo si aún no tiene uno; la respuesta lo incluye en `webhook_secret`."
+                  },
+                  "ignore_company_webhooks": {
+                    "type": "boolean",
+                    "description": "Cuando es true, los webhooks a nivel de empresa no se disparan para eventos en este espacio de trabajo"
                   }
                 }
               },
@@ -10910,6 +10977,39 @@
           },
           "401": {
             "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "description": "Acceso denegado. El destino es el espacio de trabajo protegido de la empresa, que no se puede gestionar a través de la API (`PROTECTED_WORKSPACE`), o la clave API de un espacio de trabajo indica un espacio de trabajo distinto del suyo, o el espacio de trabajo pertenece a otra empresa (`FORBIDDEN`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "protected_workspace": {
+                    "summary": "Actualización del espacio de trabajo protegido",
+                    "value": {
+                      "error": "Protected workspace cannot be managed via API. Use the dashboard instead.",
+                      "code": "PROTECTED_WORKSPACE"
+                    }
+                  },
+                  "other_workspace": {
+                    "summary": "La clave del espacio de trabajo no permite acceder a otro espacio de trabajo de la empresa",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  },
+                  "other_company": {
+                    "summary": "El espacio de trabajo pertenece a otra empresa",
+                    "value": {
+                      "error": "Access denied",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
           },
           "404": {
             "$ref": "#/components/responses/NotFoundError"
@@ -13275,7 +13375,7 @@
     "/templates/{id}/duplicate": {
       "post": {
         "summary": "Duplicar plantilla en solicitud de firma",
-        "description": "Crea una nueva solicitud de firma duplicando una plantilla existente, incluyendo todos los campos, usuarios, recordatorios y configuraciones.\n\n**Sellos.** La nueva solicitud de firma lleva los participantes de sello de la plantilla y los campos de la plantilla que les pertenecen. Esta operación no admite la clave `seal_participants`. Mientras la edición multidocumento está suspendida, las plantillas en la ruta multidocumento de solo lectura responden 409 `MULTI_DOCUMENT_READ_ONLY`. Para las plantillas en la ruta de un solo documento durante esa suspensión, un sello de plantilla sigue la versión actual de su linaje: si esa versión actual está revocada o borrada, o el linaje no tiene versión actual, la llamada responde 409 `SEAL_UNAVAILABLE` y no crea nada; un sello que la empresa de la clave API no puede ver, o que está limitado a un espacio de trabajo distinto del espacio de trabajo de destino, no se copia y tampoco sus campos, y el 201 lo lista en `seal_participants` como una entrada descartada; si se conservara un sello mientras los sellos de organización no están habilitados, la llamada responde 503 `SEALS_DISABLED`; el 201 siempre incluye `seal_participants` (un array vacío cuando la plantilla no tiene participantes de sello). Para todas las empresas durante el funcionamiento normal, la copia adjunta la versión del sello almacenada en la plantilla tal cual, el 201 no incluye `seal_participants`, y un sello que se reemplazó, revocó o borró desde que se guardó la plantilla falla cuando se envía la solicitud.",
+        "description": "Crea una nueva solicitud de firma en borrador a partir de esta plantilla, con su documento, campos, destinatarios, CC, recordatorios y configuración. No se envía nada: envíala con `POST /signing-requests/{id}/send` después de cualquier edición. La clave API de un espacio de trabajo crea la solicitud en su propio espacio de trabajo, a partir de una plantilla de ese espacio de trabajo o de tu espacio de trabajo protegido. La clave API de administración de la cuenta puede usar cualquier plantilla de tu empresa e indica el espacio de trabajo de destino en `workspace_id`: cualquier espacio de trabajo excepto el protegido. Para copiar la propia plantilla en otro espacio de trabajo, usa `POST /templates/{id}/copy`.\n\n**Sellos.** La nueva solicitud de firma lleva los participantes de sello de la plantilla y los campos de la plantilla que les pertenecen. Esta operación no admite la clave `seal_participants`. Mientras la edición multidocumento está suspendida, las plantillas en la ruta multidocumento de solo lectura responden 409 `MULTI_DOCUMENT_READ_ONLY`. Para las plantillas en la ruta de un solo documento durante esa suspensión, un sello de plantilla sigue la versión actual de su linaje: si esa versión actual está revocada o borrada, o el linaje no tiene versión actual, la llamada responde 409 `SEAL_UNAVAILABLE` y no crea nada; un sello que la empresa de la clave API no puede ver, o que está limitado a un espacio de trabajo distinto del espacio de trabajo de destino, no se copia y tampoco sus campos, y el 201 lo lista en `seal_participants` como una entrada descartada; si se conservara un sello mientras los sellos de organización no están habilitados, la llamada responde 503 `SEALS_DISABLED`; el 201 siempre incluye `seal_participants` (un array vacío cuando la plantilla no tiene participantes de sello). Para todas las empresas durante el funcionamiento normal, la copia adjunta la versión del sello almacenada en la plantilla tal cual, el 201 no incluye `seal_participants`, y un sello que se reemplazó, revocó o borró desde que se guardó la plantilla falla cuando se envía la solicitud.",
         "tags": [
           "Templates"
         ],
@@ -13297,16 +13397,47 @@
           }
         ],
         "requestBody": {
-          "required": false,
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
+                "required": [
+                  "name"
+                ],
                 "properties": {
                   "name": {
                     "type": "string",
+                    "minLength": 1,
                     "maxLength": 255,
-                    "description": "Nombre personalizado para la nueva solicitud de firma (por defecto, el nombre de la plantilla)"
+                    "description": "Nombre de la nueva solicitud de firma"
+                  },
+                  "workspace_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Espacio de trabajo en el que se crea la solicitud de firma; de forma predeterminada, el espacio de trabajo de la clave API. La clave API de administración de la cuenta debe indicarlo, y puede ser cualquier espacio de trabajo de tu empresa excepto el protegido (si no, 403 `PROTECTED_WORKSPACE`). La clave API de un espacio de trabajo solo puede indicar su propio espacio de trabajo (si no, 403 `FORBIDDEN`)."
+                  },
+                  "language": {
+                    "type": "string",
+                    "nullable": true,
+                    "enum": [
+                      "en",
+                      "es",
+                      "it",
+                      "pt",
+                      "fr",
+                      "de",
+                      "el",
+                      "ru",
+                      "pl",
+                      "cs",
+                      "sv",
+                      "nl",
+                      "ro",
+                      "nb",
+                      "ca"
+                    ],
+                    "description": "Idioma opcional de los correos para esta solicitud de firma. Cuando se establece, todos los correos dirigidos al firmante (y el formato de fecha) lo utilizan. Omítelo o usa null para volver al idioma predeterminado del espacio de trabajo y luego de la empresa (sin cambios de comportamiento)."
                   }
                 }
               },
@@ -13347,11 +13478,8 @@
               }
             }
           },
-          "401": {
-            "$ref": "#/components/responses/UnauthorizedError"
-          },
-          "403": {
-            "description": "Se denegó el acceso a la plantilla de origen o al espacio de trabajo de destino.",
+          "400": {
+            "description": "Nombre o idioma ausente o no válido, o un cuerpo JSON mal formado",
             "content": {
               "application/json": {
                 "schema": {
@@ -13360,8 +13488,51 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/UnauthorizedError"
+          },
+          "403": {
+            "description": "Acceso denegado. La clave API de administración de la cuenta no indicó un espacio de trabajo de destino en `workspace_id`, o indicó el espacio de trabajo protegido (`PROTECTED_WORKSPACE`); la clave API de un espacio de trabajo indicó un espacio de trabajo distinto del suyo, o el espacio de trabajo pertenece a otra empresa (`FORBIDDEN`); o se denegó el acceso a la plantilla de origen.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "protected_workspace": {
+                    "summary": "Sin espacio de trabajo de destino, o con el espacio de trabajo protegido, con la clave API de administración de la cuenta",
+                    "value": {
+                      "error": "Protected workspace cannot be managed via API. Use the dashboard instead.",
+                      "code": "PROTECTED_WORKSPACE"
+                    }
+                  },
+                  "other_workspace": {
+                    "summary": "La clave del espacio de trabajo no permite acceder a otro espacio de trabajo de la empresa",
+                    "value": {
+                      "error": "Cannot access resources in other workspaces",
+                      "code": "FORBIDDEN"
+                    }
+                  },
+                  "other_company": {
+                    "summary": "El espacio de trabajo pertenece a otra empresa",
+                    "value": {
+                      "error": "Access denied",
+                      "code": "FORBIDDEN"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "404": {
-            "$ref": "#/components/responses/NotFoundError"
+            "description": "No encontrado: una plantilla desconocida; con la clave API de un espacio de trabajo, una plantilla de otro espacio de trabajo que no es tu espacio de trabajo protegido; o un espacio de trabajo de destino desconocido o eliminado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
             "description": "Conflicto: `SEAL_UNAVAILABLE`, `MULTI_DOCUMENT_READ_ONLY`, `DOCUMENT_SET_BUSY`, `DOCUMENT_SET_INCONSISTENT`, `DOCUMENT_SET_VERSION_CONFLICT`, `DOCUMENT_SET_DISPATCH_STALE`",
@@ -13619,7 +13790,7 @@
       },
       "post": {
         "summary": "Crear Solicitud de Firma",
-        "description": "Crea una nueva solicitud de firma ya sea a partir de un documento PDF (basado en documento) o a partir de una plantilla existente (basado en plantilla). Para la creación basada en documento, allow_editing_before_sending se establece automáticamente en true. Para la creación basada en plantilla, las propiedades se heredan de la plantilla y se pueden sobrescribir.\n\n**Patrón de ID Temporal**: Para la creación basada en documento, puedes referenciar destinatarios antes de que se creen usando IDs temporales (formato: 'temp_X' donde X es cualquier identificador, por ejemplo, 'temp_1', 'temp_alice'). Usa estos IDs temporales en recipient.id, field.recipient_id y reminder.recipient_id. La API valida todas las referencias y mapea automáticamente los IDs temporales a UUID reales después de que se crean los destinatarios. La respuesta contiene solo UUID reales.\n\n**Validación de ID Temporal**: Los IDs temporales deben comenzar con 'temp_', ser únicos entre todos los destinatarios de la solicitud, y todas las referencias de field/reminder deben apuntar a destinatarios definidos en la misma solicitud. Un formato inválido, IDs duplicados o referencias de destinatario faltantes devuelven un error 400 con mensajes de validación detallados.",
+        "description": "Crea una nueva solicitud de firma ya sea a partir de un documento PDF (basado en documento) o a partir de una plantilla existente (basado en plantilla). El documento se envía en línea en `document`, o se sube primero con `POST /documents` y se indica en `document_id` (un documento) o en `document_ids` (varios documentos). Para la creación basada en documento, allow_editing_before_sending se establece automáticamente en true. Para la creación basada en plantilla, las propiedades se heredan de la plantilla y se pueden sobrescribir.\n\n**Patrón de ID Temporal**: Para la creación basada en documento, puedes referenciar destinatarios antes de que se creen usando IDs temporales (formato: 'temp_X' donde X es cualquier identificador, por ejemplo, 'temp_1', 'temp_alice'). Usa estos IDs temporales en recipient.id, field.recipient_id y reminder.recipient_id. La API valida todas las referencias y mapea automáticamente los IDs temporales a UUID reales después de que se crean los destinatarios. La respuesta contiene solo UUID reales.\n\n**Validación de ID Temporal**: Los IDs temporales deben comenzar con 'temp_', ser únicos entre todos los destinatarios de la solicitud, y todas las referencias de field/reminder deben apuntar a destinatarios definidos en la misma solicitud. Un formato inválido, IDs duplicados o referencias de destinatario faltantes devuelven un error 400 con mensajes de validación detallados.",
         "tags": [
           "Signing Requests"
         ],
@@ -14059,6 +14230,144 @@
                         "nullable": true
                       }
                     }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "document_id"
+                    ],
+                    "description": "Crear una solicitud de firma a partir de un documento subido con POST /documents",
+                    "properties": {
+                      "document_id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "El id de subida temporal de un documento de `POST /documents`; úsalo para un documento de más de 5 MB. Exactamente uno de `document`, `document_id`, `document_ids` o `template_id` (`400 CONFLICTING_DOCUMENT_SOURCE`)."
+                      },
+                      "name": {
+                        "type": "string",
+                        "maxLength": 255,
+                        "description": "Nombre para la Solicitud de Firma"
+                      },
+                      "description": {
+                        "type": "string",
+                        "description": "Descripción para la Solicitud de Firma"
+                      },
+                      "expiration_hours": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "default": 168,
+                        "maximum": 8760,
+                        "description": "Horas antes de que expire la solicitud, de 0 a 8760 (365 días); 0 significa que nunca expira. El valor predeterminado es 168 horas (7 días)."
+                      },
+                      "recipients": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/Recipient"
+                        },
+                        "description": "Destinatarios para la Solicitud de Firma. Usa IDs temporales (por ejemplo, 'temp_1') en el campo id para hacer referencia a los destinatarios en fields/reminders."
+                      },
+                      "fields": {
+                        "type": "array",
+                        "items": {
+                          "allOf": [
+                            {
+                              "$ref": "#/components/schemas/Field"
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "seal_attribute": {
+                                  "type": "string",
+                                  "enum": [
+                                    "display_name",
+                                    "signatory_title",
+                                    null
+                                  ],
+                                  "nullable": true,
+                                  "description": "Qué texto muestra un campo de texto propio de un sello: el nombre visible del sello (`display_name`) o el cargo del firmante (`signatory_title`). Se aplica a un campo que pertenece a un participante de sello (un campo con `seal_participant_temp_id`, o un campo de plantilla que pertenece a un participante de sello) y se ignora en cualquier otro campo. Se almacena en el campo como `format_rules.sealAttribute`; en una solicitud basada en plantilla reemplaza el `sealAttribute` que lleva el campo de la plantilla y deja sin cambios el resto de `format_rules` del campo de la plantilla. Cualquier otro valor responde 400 `VALIDATION_ERROR`; esta comprobación se aplica a todos los campos del cuerpo, los posea o no un sello."
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        "description": "Campos para colocar en el documento. Usa recipient_id para asignar campos a los destinatarios."
+                      },
+                      "anchor_tags": {
+                        "type": "array",
+                        "maxItems": 100,
+                        "items": {
+                          "$ref": "#/components/schemas/AnchorTag"
+                        },
+                        "description": "Etiquetas de anclaje para la colocación automática de campos. Se localizan marcadores de texto en el PDF y se convierten en campos posicionados. El texto de anclaje se elimina del PDF después del procesamiento. Los campos creados a partir de etiquetas de anclaje se añaden junto con cualquier campo especificado manualmente. Solo está disponible para la creación basada en documento (no basada en plantilla)."
+                      },
+                      "reminders": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/SigningRequestReminder"
+                        },
+                        "description": "Recordatorios para enviar a los destinatarios"
+                      },
+                      "settings": {
+                        "$ref": "#/components/schemas/SigningRequestSettings",
+                        "description": "Configuración de la solicitud de firma"
+                      },
+                      "language": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                          "en",
+                          "es",
+                          "it",
+                          "pt",
+                          "fr",
+                          "de",
+                          "el",
+                          "ru",
+                          "pl",
+                          "cs",
+                          "sv",
+                          "nl",
+                          "ro",
+                          "nb",
+                          "ca"
+                        ],
+                        "description": "Idioma opcional de los correos para esta solicitud de firma. Cuando se establece, todos los correos dirigidos al firmante (y el formato de fecha) lo utilizan. Omítelo o usa null para volver al idioma predeterminado del espacio de trabajo y luego de la empresa (sin cambios de comportamiento)."
+                      },
+                      "completion_title": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Encabezado mostrado en la página de finalización tras la firma. Hereda del espacio de trabajo y después de la empresa cuando se omite o es null.",
+                        "maxLength": 200
+                      },
+                      "completion_message": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Texto principal mostrado en la página de finalización tras la firma. Hereda del espacio de trabajo y después de la empresa cuando se omite o es null.",
+                        "maxLength": 1000
+                      },
+                      "completion_redirect_url": {
+                        "type": "string",
+                        "format": "uri",
+                        "nullable": true,
+                        "description": "URL a la que se redirige al firmante desde la página de finalización. Debe usar https:// (http://localhost y http://127.0.0.1 también se aceptan en solicitudes de firma en modo de prueba). Hereda del espacio de trabajo y después de la empresa cuando se omite o es null.",
+                        "maxLength": 2000
+                      },
+                      "completion_redirect_delay": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Segundos que espera la página de finalización antes de redirigir (0 redirige de inmediato). Solo se aplica cuando se resuelve una URL de redirección; la página usa 5 segundos cuando ningún nivel define un retraso. Hereda del espacio de trabajo y después de la empresa cuando se omite o es null.",
+                        "minimum": 0,
+                        "maximum": 30
+                      },
+                      "seal_participants": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/SealParticipantInput"
+                        },
+                        "description": "Participantes de sello de organización a incluir en la secuencia de firma. `null` se trata como una clave ausente; cualquier otro valor que no sea un array responde 400 `VALIDATION_ERROR`. Los valores `order` de los sellos y los valores `order` de los destinatarios deben formar una única secuencia contigua que empiece en 1: un hueco responde 400 `INVALID_SIGNING_ORDER`, dos de ellos (destinatarios o sellos) que compartan un `order` responden 400 `SEAL_ORDER_COLLISION`, y todo destinatario necesita un `order` cuando hay un sello. Un array no vacío requiere que los sellos de organización estén habilitados; en caso contrario la llamada responde 503 `SEALS_DISABLED`.",
+                        "nullable": true
+                      }
+                    }
                   }
                 ],
                 "properties": {
@@ -14284,7 +14593,7 @@
             }
           },
           "400": {
-            "description": "Entrada inválida: debes proporcionar 'document' o 'template_id', no ambos. El documento debe ser un PDF válido codificado en base64 de menos de 6 MB de carga útil de la petición (~4,5 MB sin codificar). Multidocumento: `CONFLICTING_DOCUMENT_SOURCE`, `DUPLICATE_DOCUMENT_ID`, `MAX_DOCUMENTS_EXCEEDED`, `DOCUMENT_UPLOAD_NOT_FOUND`, `ANCHOR_DOCUMENT_REQUIRED`. Sellos de organización: `VALIDATION_ERROR` cuando `seal_participants` no es ni un array ni `null`, cuando una de sus entradas no tiene `temp_id`, repite un `temp_id` o tiene un `order` que no es un entero positivo, o cuando el `seal_attribute` de un campo no es `display_name`, `signatory_title` ni `null`; `SEAL_UNAVAILABLE` cuando una entrada omite `seal_id` y ni el espacio de trabajo ni la empresa tienen un sello predeterminado activo; en una solicitud basada en documento con participantes de sello, `INVALID_SIGNING_ORDER` cuando un destinatario no tiene `order` o los destinatarios y los sellos no forman una única secuencia que empiece en 1, y `SEAL_ORDER_COLLISION` cuando dos de ellos (destinatarios o sellos) comparten un `order`. `MALFORMED_PDF` (consulte MalformedPdfError) cuando una página del PDF no tiene contenido válido: `malformed_pages` indica los números de página (basados en 1) y no se escribe nada; `document_position` (basado en 1, en el orden de la solicitud) identifica el documento, y `document_id` su id de carga cuando procede de `document_id` / `document_ids`. `VALIDATION_ERROR` \"The uploaded document is not a readable PDF\" cuando el documento no se puede leer como PDF (incluido un PDF cifrado); antes de 01.40.01 esto respondía 500.",
+            "description": "Entrada inválida: debes proporcionar exactamente uno de 'document', 'document_id', 'document_ids' o 'template_id'. El documento debe ser un PDF válido codificado en base64 de menos de 6 MB de carga útil de la petición (~4,5 MB sin codificar). Multidocumento: `CONFLICTING_DOCUMENT_SOURCE`, `DUPLICATE_DOCUMENT_ID`, `MAX_DOCUMENTS_EXCEEDED`, `DOCUMENT_UPLOAD_NOT_FOUND`, `ANCHOR_DOCUMENT_REQUIRED`. Sellos de organización: `VALIDATION_ERROR` cuando `seal_participants` no es ni un array ni `null`, cuando una de sus entradas no tiene `temp_id`, repite un `temp_id` o tiene un `order` que no es un entero positivo, o cuando el `seal_attribute` de un campo no es `display_name`, `signatory_title` ni `null`; `SEAL_UNAVAILABLE` cuando una entrada omite `seal_id` y ni el espacio de trabajo ni la empresa tienen un sello predeterminado activo; en una solicitud basada en documento con participantes de sello, `INVALID_SIGNING_ORDER` cuando un destinatario no tiene `order` o los destinatarios y los sellos no forman una única secuencia que empiece en 1, y `SEAL_ORDER_COLLISION` cuando dos de ellos (destinatarios o sellos) comparten un `order`. `MALFORMED_PDF` (consulte MalformedPdfError) cuando una página del PDF no tiene contenido válido: `malformed_pages` indica los números de página (basados en 1) y no se escribe nada; `document_position` (basado en 1, en el orden de la solicitud) identifica el documento, y `document_id` su id de carga cuando procede de `document_id` / `document_ids`. `VALIDATION_ERROR` \"The uploaded document is not a readable PDF\" cuando el documento no se puede leer como PDF (incluido un PDF cifrado); antes de 01.40.01 esto respondía 500.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14771,7 +15080,7 @@
                   "document_id": {
                     "type": "string",
                     "format": "uuid",
-                    "description": "ID de un documento subido previamente (mutuamente excluyente con document y template_id). Se obtiene llamando primero a POST /documents.",
+                    "description": "El id de subida temporal de un documento de `POST /documents`; úsalo para un documento de más de 5 MB. Exactamente uno de `document`, `document_id`, `document_ids` o `template_id` (`400 CONFLICTING_DOCUMENT_SOURCE`).",
                     "example": "123e4567-e89b-12d3-a456-426614174000"
                   },
                   "language": {
@@ -14859,6 +15168,11 @@
                   {
                     "required": [
                       "document_ids"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "document_id"
                     ]
                   }
                 ]
@@ -23115,7 +23429,7 @@
     "/templates/{id}/copy": {
       "post": {
         "summary": "Copiar plantilla a otro espacio de trabajo",
-        "description": "Crea una copia completa de una plantilla (incluidos los campos, destinatarios, CC, recordatorios, definiciones de campos personalizados y el documento PDF) en un espacio de trabajo de destino de la misma empresa. Requiere una clave API protegida a nivel de empresa. Multidocumento (disponible para todas las empresas): la copia de una plantilla con más de un documento es una plantilla con UN solo documento, el documento combinado de la plantilla de origen; se conservan su contenido y los números de página absolutos de sus campos, pero no las etiquetas ni las posiciones de cada documento. Mientras la edición multidocumento está suspendida, copiar una plantilla en la ruta multidocumento de solo lectura responde `409 MULTI_DOCUMENT_READ_ONLY`; las demás plantillas usan la ruta de un solo documento.",
+        "description": "Crea una nueva plantilla en un espacio de trabajo de tu empresa, como copia completa de esta plantilla: su documento, campos, destinatarios, CC, recordatorios, definiciones de campos personalizados y participantes de sello. Un sello que no está disponible en el espacio de trabajo de destino se omite y se lista en la respuesta con `dropped: true`. Requiere la clave API de administración de la cuenta. Para iniciar en su lugar una solicitud de firma a partir de una plantilla, usa `POST /templates/{id}/duplicate`.\n\nMultidocumento (disponible para todas las empresas): la copia de una plantilla con más de un documento es una plantilla con UN solo documento, el documento combinado de la plantilla de origen; se conservan su contenido y los números de página absolutos de sus campos, pero no las etiquetas ni las posiciones de cada documento. Mientras la edición multidocumento está suspendida, copiar una plantilla en la ruta multidocumento de solo lectura responde `409 MULTI_DOCUMENT_READ_ONLY`; las demás plantillas usan la ruta de un solo documento.",
         "tags": [
           "Templates"
         ],
@@ -23210,7 +23524,7 @@
             "$ref": "#/components/responses/UnauthorizedError"
           },
           "403": {
-            "description": "Se requiere una clave API protegida, o acceso denegado",
+            "description": "Acceso denegado. Esta operación requiere la clave API de administración de la cuenta (`PROTECTED_KEY_REQUIRED`), o se denegó el acceso a la plantilla (`ACCESS_DENIED`).",
             "content": {
               "application/json": {
                 "schema": {

@@ -14,6 +14,7 @@ This document provides a detailed changelog of all Firma API versions, documenti
 
 | Version | Date | Release Type | Key Changes |
 |---------|------|--------------|-------------|
+| [v1.46.1](/guides/api-changelog#v1-46-1) | 2026-12-19 | Patch Release | A workspace API key can duplicate only templates of its own workspace or the protected workspace (`404` otherwise); the duplicate body's required `name`, `workspace_id` and `language` documented; `PATCH /workspaces/{id}` documents `webhook_enabled` and `ignore_company_webhooks`; `document_id` documented on signing request creation |
 | [v1.46.0](/guides/api-changelog#v1-46-0) | 2026-12-19 | Minor Release | Notary signing in current API v1: notary recipients and status, post-send replacement, notarized artifact downloads, six webhook events, feature controls, and recovery guidance; expiration hours from 0 to 8760, precise notary download codes, and machine-readable refusal reasons; `GET /signing-requests/status` for up to 100 requests per call, a daily read limit for settled requests, a per-route minute count, and `X-RateLimit-Reset` documented as ISO 8601 |
 | [v1.45.1](#v1-45-1) | 2026-12-15 | Patch Release | Account-wide operations need the account admin key: `403 PROTECTED_KEY_REQUIRED` for other workspace keys on workspace creation, company details and settings, company email templates and signer terms, company sending domains and company webhooks; `GET /company` returns only `id`, `name` and `language` to other keys; `expiration_hours: 0` means a signing request never expires; the spec states the timestamp format |
 | [v1.45.0](#v1-45-0) | 2026-11-24 | Minor Release | Signature verification frames per signing request: `show_signature_frame` set on create, create-and-send, `PATCH` and `PUT` while the request is a draft and returned by `GET`; `null` uses the workspace value, then the company value; the template response settings schema is named `TemplateResponseSettings` |
@@ -75,6 +76,37 @@ This document provides a detailed changelog of all Firma API versions, documenti
 | [v01.01.00](#v01-01-00) | — | Minor Release | Template CRUD, API Key Management, Comprehensive Updates |
 | [v01.00.02](#v01-00-02) | — | Patch Release | Custom Fields API |
 | [v01.00.01](#v01-00-01) | — | Initial Release | Core API Features |
+
+---
+
+## v1.46.1
+
+**Release Date:** December 19, 2026
+
+**Release Type:** Patch Release
+
+### Template duplicate scope
+
+`POST /templates/{id}/duplicate` creates a draft signing request from a template. A workspace API key can now duplicate only a template of its own workspace or of your protected workspace. A template of another workspace returns `404 NOT_FOUND`, the same answer as an unknown template. The account admin API key can still use any template of your company.
+
+The spec now documents the request body. `name` is required (1 to 255 characters). `workspace_id` names the workspace the request is created in: the account admin API key must set it, to any workspace except the protected one, and a workspace API key can name only its own workspace. `language` is optional. The spec also lists the `400`, `403` and `404` answers. The new request's `status` is always `draft`; send it with `POST /signing-requests/{id}/send`.
+
+To copy the template itself into another workspace, use `POST /templates/{id}/copy`, which requires the account admin API key.
+
+### Workspace webhook settings
+
+`PATCH /workspaces/{id}` now documents `webhook_enabled` and `ignore_company_webhooks`, which it already accepted. Send at least one of `name`, `webhook_enabled` and `ignore_company_webhooks`. `GET /workspaces`, `POST /workspaces` and `PUT /workspaces/{id}` do not return these two fields; read them with `GET /workspaces/{id}`. The workspace routes document `403 PROTECTED_WORKSPACE` for the protected workspace and `403 FORBIDDEN` for a workspace the API key cannot manage.
+
+### Uploaded documents on signing request creation
+
+`POST /signing-requests` and `POST /signing-requests/create-and-send` now document `document_id`, the id of one document uploaded with `POST /documents`. On `POST /signing-requests`, send exactly one of `document`, `document_id`, `document_ids` or `template_id`.
+
+### Migration notes
+
+- A workspace API key that duplicated a template of another, non-protected workspace now gets `404 NOT_FOUND`. Duplicate a template of the key's own workspace or of the protected workspace, or use the account admin API key with `workspace_id`.
+- Send `name` when you duplicate a template. A request without it already returned `400`.
+
+**OpenAPI Spec:** [Download v1.46.1 spec](/api-reference/v01.46.01/openapi-v01.46.01.json)
 
 ---
 
@@ -372,7 +404,7 @@ The audit trail now records that a signer entered the one-time code, with a refe
 
 **Release Type:** Patch Release
 
-**OpenAPI Spec:** [Download v1.40.2 spec](/api-reference/v01.40.02/openapi-v01.40.02.json)
+**OpenAPI Spec:** [Download v1.40.2 spec](https://raw.githubusercontent.com/Firma-esign/firma-docs/0ca53834f8f723d97ba80fc52293c11749bae286/api-reference/v01.40.02/openapi-v01.40.02.json)
 
 ### Webhook event list
 

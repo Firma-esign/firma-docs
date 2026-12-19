@@ -1158,9 +1158,9 @@ NOTARY_RELEASE_DATES = {
     "fr": ("**Date de sortie :**", "À annoncer", "À annoncer"),
 }
 NOTARY_SUMMARY_PINS = {
-    "en": "Notary signing in current API v1: notary recipients and status, post-send replacement, notarized artifact downloads, six webhook events, feature controls, and recovery guidance; expiration hours from 0 to 8760, precise notary download codes, and machine-readable refusal reasons",
-    "es": "Notarización en la versión 1 actual de la API: destinatarios y estado notariales, reemplazo después del envío, descarga de documentos notarizados, seis eventos de webhook, controles de la función y pautas de recuperación; horas de vencimiento de 0 a 8760, códigos precisos para las descargas notariales y motivos de rechazo legibles por máquina",
-    "fr": "Signature notariale dans la version 1 actuelle de l'API : destinataires et statut notariaux, remplacement après envoi, téléchargement des documents notariés, six événements webhook, contrôles de la fonctionnalité et consignes de reprise ; heures d'expiration de 0 à 8760, codes précis pour les téléchargements notariaux et motifs de refus exploitables par machine",
+    "en": "Notary signing in current API v1: notary recipients and status, post-send replacement, notarized artifact downloads, six webhook events, feature controls, and recovery guidance; expiration hours from 0 to 8760, precise notary download codes, and machine-readable refusal reasons; `GET /signing-requests/status` for up to 100 requests per call, a daily read limit for settled requests, a per-route minute count, and `X-RateLimit-Reset` documented as ISO 8601",
+    "es": "Notarización en la versión 1 actual de la API: destinatarios y estado notariales, reemplazo después del envío, descarga de documentos notarizados, seis eventos de webhook, controles de la función y pautas de recuperación; horas de vencimiento de 0 a 8760, códigos precisos para las descargas notariales y motivos de rechazo legibles por máquina; `GET /signing-requests/status` para hasta 100 solicitudes por llamada, un límite diario de lecturas para las solicitudes cerradas, un recuento por ruta y por minuto, y `X-RateLimit-Reset` documentado como ISO 8601",
+    "fr": "Signature notariale dans la version 1 actuelle de l'API : destinataires et statut notariaux, remplacement après envoi, téléchargement des documents notariés, six événements webhook, contrôles de la fonctionnalité et consignes de reprise ; heures d'expiration de 0 à 8760, codes précis pour les téléchargements notariaux et motifs de refus exploitables par machine ; `GET /signing-requests/status` pour 100 demandes au maximum par appel, une limite quotidienne de lectures pour les demandes clôturées, un décompte par route et par minute, et `X-RateLimit-Reset` documenté en ISO 8601",
 }
 NOTARY_TEST_RELEASE_DATES = {
     "en": "November 24, 2026",
@@ -2004,6 +2004,9 @@ class NotaryReleaseLinkTest(unittest.TestCase):
             ("en", "; expiration hours"),
             ("es", "; horas de vencimiento"),
             ("fr", " ; heures d'expiration"),
+            ("en", "; `GET /signing-requests/status`"),
+            ("es", "; `GET /signing-requests/status`"),
+            ("fr", " ; `GET /signing-requests/status`"),
         ):
             with self.subTest(locale=locale):
                 page = self.page(locale)

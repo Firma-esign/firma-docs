@@ -16,7 +16,7 @@ If you run a SaaS platform and want to offer e-signature as a feature to your ow
 
 Firma's account hierarchy has two levels:
 
-- **Company** - the billing entity. One company holds one Firma subscription, one primary API key, and account-wide defaults.
+- **Company** - the billing entity. One company holds one Firma.dev subscription, account-wide defaults, and one protected workspace, whose API key is your account admin API key.
 - **Workspaces** - organizational units inside a company. Each workspace has its own templates, signing requests, envelope usage, API key, and branding.
 
 For a multi-tenant platform, **your Firma company is your platform, and each of your end customers gets their own workspace.** Templates, signing requests, and signer data in one workspace are never visible from another - there's no cross-workspace exposure of documents or data.
@@ -42,7 +42,7 @@ When a new customer signs up on your platform, create their Firma workspace as p
 
 <Steps>
   <Step title="Create the workspace">
-    Call `POST /workspaces` with your platform's master API key when a new tenant signs up:
+    Call `POST /workspaces` with your account admin API key (your protected workspace's key) when a new tenant signs up:
 
     ```bash
     curl -X POST https://api.firma.dev/functions/v1/signing-request-api/workspaces \
@@ -57,7 +57,7 @@ When a new customer signs up on your platform, create their Firma workspace as p
     Upload the tenant's logo and set their colors immediately after creation (see [Per-tenant branding](#per-tenant-branding) below), so the workspace never has a moment of looking unbranded.
   </Step>
   <Step title="Store the workspace-scoped key">
-    Decide whether your backend will call Firma using your platform's master key (with `workspace_id` in the request body) or the workspace's own scoped key. See [API key isolation](#api-key-isolation-and-management) for the trade-off.
+    Store the new workspace's `api_key` and `test_api_key` from the response on your server, against the tenant record. Your backend uses them for that tenant's templates and signing requests. See [API key isolation](#api-key-isolation-and-management).
   </Step>
 </Steps>
 
@@ -120,18 +120,18 @@ For the exact DNS records, verification states, and how to resolve DKIM conflict
 
 ## API key isolation and management
 
-Every workspace gets its own live and test API key at creation time, independent of every other workspace's keys and your company's master key.
+Every workspace gets its own live and test API key at creation time, independent of every other workspace's keys, including your account admin API key.
 
-**Two integration patterns:**
+**Which key to use:**
 
-- **Master key, `workspace_id` in the body** - your backend holds one API key (the company's) and passes `workspace_id` on each request (creating templates, sending signing requests, etc.). Simpler to operate; one key to rotate. This is the right default for most platforms, since your backend is already the trust boundary between your tenants and Firma.
-- **Per-tenant scoped keys** - issue each tenant's workspace key to that tenant directly (for example, if the tenant runs their own backend and calls Firma without going through your servers). Use this only when a tenant genuinely needs direct API access; it means you're now distributing and rotating N keys instead of one.
+- **Each tenant's workspace key** for that tenant's templates and signing requests. They are created in the workspace that owns the key you call with, and those calls have no `workspace_id` field. Keep these keys on your server; give a tenant its key directly only if it calls Firma.dev from its own backend.
+- **Your account admin API key** for account-wide work: creating workspaces, setting their branding and email domains, creating webhooks with `workspace_id`, and copying a template into a tenant's workspace with `POST /templates/{id}/copy`. Templates and signing requests you create with it land in your protected workspace, not in a tenant's.
 
 <Warning>
   Never expose either kind of key to a browser. If a workflow needs to be triggered from your tenant's frontend, have it call your backend, which holds the key and calls Firma server-side.
 </Warning>
 
-**Rotating a compromised or leaked workspace key** without regenerating your entire company's key:
+**Rotating a compromised or leaked workspace key** without changing any other key:
 
 ```bash
 curl -X POST https://api.firma.dev/functions/v1/signing-request-api/workspaces/{workspace_id}/api-key/regenerate \
@@ -181,7 +181,7 @@ A typical multi-tenant onboarding flow, end to end:
 1. Tenant signs up on your platform → `POST /workspaces` creates their Firma workspace.
 2. Upload their logo and set their colors (or leave both unset to inherit your platform default).
 3. If they ask for it, set up a workspace-level email domain and/or custom signer terms.
-4. Your backend stores the workspace `id` against the tenant record and uses it (with your master API key) for every template, signing request, and webhook scoped to that tenant.
+4. Your backend stores the workspace `id` and its API keys against the tenant record. It uses the tenant's key for that tenant's templates and signing requests, and your account admin API key for account-wide work such as webhooks and branding.
 5. If the tenant's own users need to build templates or configure signing requests in-app, mint per-template JWTs and embed the editors.
 
 ## Related guides

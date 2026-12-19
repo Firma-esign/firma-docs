@@ -16,7 +16,7 @@ Si administras una plataforma SaaS y quieres ofrecer la firma electrónica como 
 
 La jerarquía de cuentas de Firma tiene dos niveles:
 
-- **Empresa** - la entidad de facturación. Una empresa tiene una suscripción de Firma, una clave API principal y valores predeterminados a nivel de cuenta.
+- **Empresa** - la entidad de facturación. Una empresa tiene una suscripción de Firma.dev, valores predeterminados a nivel de cuenta y un espacio de trabajo protegido, cuya clave API es tu clave API de administración de la cuenta.
 - **Espacios de trabajo** - unidades organizativas dentro de una empresa. Cada espacio de trabajo tiene sus propias plantillas, solicitudes de firma, uso de sobres, clave API y marca.
 
 Para una plataforma multiinquilino, **tu empresa de Firma es tu plataforma, y cada uno de tus clientes finales obtiene su propio espacio de trabajo.** Las plantillas, las solicitudes de firma y los datos de los firmantes en un espacio de trabajo nunca son visibles desde otro - no existe ninguna exposición de documentos o datos entre espacios de trabajo.
@@ -42,7 +42,7 @@ Cuando un nuevo cliente se registra en tu plataforma, crea su espacio de trabajo
 
 <Steps>
   <Step title="Crea el espacio de trabajo">
-    Llama a `POST /workspaces` con la clave API maestra de tu plataforma cuando se registre un nuevo cliente:
+    Llama a `POST /workspaces` con tu clave API de administración de la cuenta (la clave de tu espacio de trabajo protegido) cuando se registre un nuevo cliente:
 
     ```bash
     curl -X POST https://api.firma.dev/functions/v1/signing-request-api/workspaces \
@@ -57,7 +57,7 @@ Cuando un nuevo cliente se registra en tu plataforma, crea su espacio de trabajo
     Sube el logotipo del cliente y establece sus colores inmediatamente después de la creación (consulta [Marca por cliente](#marca-por-cliente) más abajo), para que el espacio de trabajo nunca tenga un momento sin marca.
   </Step>
   <Step title="Guarda la clave con alcance de espacio de trabajo">
-    Decide si tu backend llamará a Firma usando la clave maestra de tu plataforma (con `workspace_id` en el cuerpo de la solicitud) o la clave propia del espacio de trabajo. Consulta [Aislamiento de claves API](#aislamiento-y-gestión-de-claves-api) para conocer el compromiso entre ambas opciones.
+    Guarda en tu servidor las claves `api_key` y `test_api_key` del nuevo espacio de trabajo que vienen en la respuesta, junto al registro del cliente. Tu backend las usa para las plantillas y solicitudes de firma de ese cliente. Consulta [Aislamiento de claves API](#aislamiento-y-gestión-de-claves-api).
   </Step>
 </Steps>
 
@@ -120,18 +120,18 @@ Para conocer los registros DNS exactos, los estados de verificación y cómo res
 
 ## Aislamiento y gestión de claves API
 
-Cada espacio de trabajo obtiene su propia clave API en vivo y de prueba al momento de su creación, independiente de las claves de cualquier otro espacio de trabajo y de la clave maestra de tu empresa.
+Cada espacio de trabajo obtiene su propia clave API en vivo y de prueba al momento de su creación, independiente de las claves de cualquier otro espacio de trabajo, incluida tu clave API de administración de la cuenta.
 
-**Dos patrones de integración:**
+**Qué clave usar:**
 
-- **Clave maestra, `workspace_id` en el cuerpo** - tu backend mantiene una sola clave API (la de la empresa) y pasa `workspace_id` en cada solicitud (creación de plantillas, envío de solicitudes de firma, etc.). Más sencillo de operar; una sola clave que rotar. Esta es la opción predeterminada correcta para la mayoría de las plataformas, ya que tu backend ya es el límite de confianza entre tus clientes y Firma.
-- **Claves con alcance por cliente** - entrega la clave del espacio de trabajo de cada cliente directamente a ese cliente (por ejemplo, si el cliente ejecuta su propio backend y llama a Firma sin pasar por tus servidores). Usa esto solo cuando un cliente realmente necesite acceso directo a la API; significa que ahora estás distribuyendo y rotando N claves en lugar de una.
+- **La clave del espacio de trabajo de cada cliente** para las plantillas y solicitudes de firma de ese cliente. Se crean en el espacio de trabajo al que pertenece la clave con la que llamas, y esas llamadas no tienen campo `workspace_id`. Guarda estas claves en tu servidor; entrega a un cliente su clave solo si llama a Firma.dev desde su propio backend.
+- **Tu clave API de administración de la cuenta** para el trabajo a nivel de cuenta: crear espacios de trabajo, configurar su marca y sus dominios de correo, crear webhooks con `workspace_id` y copiar una plantilla al espacio de trabajo de un cliente con `POST /templates/{id}/copy`. Las plantillas y solicitudes de firma que crees con ella quedan en tu espacio de trabajo protegido, no en el de un cliente.
 
 <Warning>
   Nunca expongas ninguno de los dos tipos de clave a un navegador. Si un flujo necesita activarse desde el frontend de tu cliente, haz que llame a tu backend, que mantiene la clave y llama a Firma del lado del servidor.
 </Warning>
 
-**Rotar una clave de espacio de trabajo comprometida o filtrada** sin regenerar la clave de toda tu empresa:
+**Rotar una clave de espacio de trabajo comprometida o filtrada** sin cambiar ninguna otra clave:
 
 ```bash
 curl -X POST https://api.firma.dev/functions/v1/signing-request-api/workspaces/{workspace_id}/api-key/regenerate \
@@ -181,7 +181,7 @@ Un flujo típico de incorporación multiinquilino, de principio a fin:
 1. El cliente se registra en tu plataforma → `POST /workspaces` crea su espacio de trabajo de Firma.
 2. Sube su logotipo y establece sus colores (o deja ambos sin configurar para heredar el valor predeterminado de tu plataforma).
 3. Si lo solicitan, configura un dominio de correo a nivel de espacio de trabajo y/o términos personalizados para firmantes.
-4. Tu backend guarda el `id` del espacio de trabajo junto al registro del cliente y lo usa (con tu clave API maestra) para cada plantilla, solicitud de firma y webhook asociado a ese cliente.
+4. Tu backend guarda el `id` del espacio de trabajo y sus claves API junto al registro del cliente. Usa la clave del cliente para sus plantillas y solicitudes de firma, y tu clave API de administración de la cuenta para el trabajo a nivel de cuenta, como webhooks y marca.
 5. Si los propios usuarios del cliente necesitan crear plantillas o configurar solicitudes de firma dentro de la aplicación, genera JWT por plantilla e incrusta los editores.
 
 ## Guías relacionadas

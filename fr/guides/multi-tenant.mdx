@@ -16,7 +16,7 @@ Si vous exploitez une plateforme SaaS et souhaitez proposer la signature électr
 
 La hiérarchie de comptes de Firma comporte deux niveaux :
 
-- **Entreprise** - l'entité de facturation. Une entreprise détient un abonnement Firma, une clé API principale et des valeurs par défaut à l'échelle du compte.
+- **Entreprise** - l'entité de facturation. Une entreprise détient un abonnement Firma.dev, des valeurs par défaut à l'échelle du compte et un espace de travail protégé, dont la clé API est votre clé API d'administration du compte.
 - **Espaces de travail** - unités organisationnelles au sein d'une entreprise. Chaque espace de travail possède ses propres modèles, demandes de signature, utilisation d'enveloppes, clé API et marque.
 
 Pour une plateforme multi-tenant, **votre entreprise Firma est votre plateforme, et chacun de vos clients finaux obtient son propre espace de travail.** Les modèles, les demandes de signature et les données des signataires d'un espace de travail ne sont jamais visibles depuis un autre - il n'existe aucune exposition de documents ou de données entre espaces de travail.
@@ -42,7 +42,7 @@ Lorsqu'un nouveau client s'inscrit sur votre plateforme, créez son espace de tr
 
 <Steps>
   <Step title="Créez l'espace de travail">
-    Appelez `POST /workspaces` avec la clé API maîtresse de votre plateforme lorsqu'un nouveau client s'inscrit :
+    Appelez `POST /workspaces` avec votre clé API d'administration du compte (la clé de votre espace de travail protégé) lorsqu'un nouveau client s'inscrit :
 
     ```bash
     curl -X POST https://api.firma.dev/functions/v1/signing-request-api/workspaces \
@@ -57,7 +57,7 @@ Lorsqu'un nouveau client s'inscrit sur votre plateforme, créez son espace de tr
     Importez le logo du client et définissez ses couleurs immédiatement après la création (voir [Marque par client](#marque-par-client) ci-dessous), afin que l'espace de travail ne connaisse jamais un moment sans marque.
   </Step>
   <Step title="Stockez la clé propre à l'espace de travail">
-    Décidez si votre backend appellera Firma avec la clé maîtresse de votre plateforme (avec `workspace_id` dans le corps de la requête) ou avec la clé propre à l'espace de travail. Consultez [Isolation des clés API](#isolation-et-gestion-des-clés-api) pour connaître le compromis.
+    Conservez sur votre serveur les clés `api_key` et `test_api_key` du nouvel espace de travail renvoyées dans la réponse, avec l'enregistrement du client. Votre backend les utilise pour les modèles et les demandes de signature de ce client. Consultez [Isolation des clés API](#isolation-et-gestion-des-clés-api).
   </Step>
 </Steps>
 
@@ -120,18 +120,18 @@ Pour les enregistrements DNS exacts, les états de vérification et la résoluti
 
 ## Isolation et gestion des clés API
 
-Chaque espace de travail obtient sa propre clé API de production et de test dès sa création, indépendante des clés de tout autre espace de travail et de la clé maîtresse de votre entreprise.
+Chaque espace de travail obtient sa propre clé API de production et de test dès sa création, indépendante des clés de tout autre espace de travail, y compris votre clé API d'administration du compte.
 
-**Deux schémas d'intégration :**
+**Quelle clé utiliser :**
 
-- **Clé maîtresse, `workspace_id` dans le corps** - votre backend détient une seule clé API (celle de l'entreprise) et transmet `workspace_id` à chaque requête (création de modèles, envoi de demandes de signature, etc.). Plus simple à exploiter ; une seule clé à faire tourner. C'est le choix par défaut approprié pour la plupart des plateformes, puisque votre backend constitue déjà la frontière de confiance entre vos clients et Firma.
-- **Clés propres à chaque client** - remettez directement la clé d'espace de travail de chaque client à ce client (par exemple si le client exploite son propre backend et appelle Firma sans passer par vos serveurs). N'utilisez cette approche que lorsqu'un client a réellement besoin d'un accès API direct ; cela signifie que vous distribuez et faites désormais tourner N clés au lieu d'une seule.
+- **La clé de l'espace de travail de chaque client** pour les modèles et les demandes de signature de ce client. Ils sont créés dans l'espace de travail auquel appartient la clé utilisée, et ces appels n'ont pas de champ `workspace_id`. Conservez ces clés sur votre serveur ; ne remettez sa clé à un client que s'il appelle Firma.dev depuis son propre backend.
+- **Votre clé API d'administration du compte** pour les opérations à l'échelle du compte : créer des espaces de travail, définir leur marque et leurs domaines d'email, créer des webhooks avec `workspace_id` et copier un modèle dans l'espace de travail d'un client avec `POST /templates/{id}/copy`. Les modèles et les demandes de signature que vous créez avec elle restent dans votre espace de travail protégé, pas dans celui d'un client.
 
 <Warning>
   N'exposez jamais l'un ou l'autre type de clé à un navigateur. Si un flux doit être déclenché depuis le frontend de votre client, faites-le appeler votre backend, qui détient la clé et appelle Firma côté serveur.
 </Warning>
 
-**Faire tourner une clé d'espace de travail compromise ou divulguée** sans régénérer la clé de toute votre entreprise :
+**Faire tourner une clé d'espace de travail compromise ou divulguée** sans modifier aucune autre clé :
 
 ```bash
 curl -X POST https://api.firma.dev/functions/v1/signing-request-api/workspaces/{workspace_id}/api-key/regenerate \
@@ -181,7 +181,7 @@ Un flux d'intégration multi-tenant typique, de bout en bout :
 1. Le client s'inscrit sur votre plateforme → `POST /workspaces` crée son espace de travail Firma.
 2. Importez son logo et définissez ses couleurs (ou laissez les deux non définis pour hériter de la valeur par défaut de votre plateforme).
 3. S'il le demande, configurez un domaine d'email au niveau de l'espace de travail et/ou des conditions personnalisées pour les signataires.
-4. Votre backend stocke l'`id` de l'espace de travail avec l'enregistrement du client et l'utilise (avec votre clé API maîtresse) pour chaque modèle, demande de signature et webhook associé à ce client.
+4. Votre backend stocke l'`id` de l'espace de travail et ses clés API avec l'enregistrement du client. Il utilise la clé du client pour ses modèles et demandes de signature, et votre clé API d'administration du compte pour les opérations à l'échelle du compte, comme les webhooks et la marque.
 5. Si les propres utilisateurs du client doivent créer des modèles ou configurer des demandes de signature dans l'application, générez des JWT par modèle et intégrez les éditeurs.
 
 ## Guides associés

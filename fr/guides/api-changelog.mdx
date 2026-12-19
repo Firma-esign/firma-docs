@@ -15,6 +15,7 @@ Ce document fournit un journal des modifications détaillé de toutes les versio
 | Version | Date | Type de version | Changements clés |
 |---------|------|--------------|-------------|
 | [v1.46.0](/fr/guides/api-changelog#v1-46-0) | À annoncer | Version mineure | Signature notariale dans la version 1 actuelle de l'API : destinataires et statut notariaux, remplacement après envoi, téléchargement des documents notariés, six événements webhook, contrôles de la fonctionnalité et consignes de reprise ; heures d'expiration de 0 à 8760, codes précis pour les téléchargements notariaux et motifs de refus exploitables par machine |
+| [v1.45.1](#v1-45-1) | 2026-12-15 | Version corrective | Les opérations à l'échelle du compte nécessitent la clé API d'administration du compte. L'API renvoie `403 PROTECTED_KEY_REQUIRED` aux clés d'autres espaces de travail lors de la création d'espaces de travail ou de la gestion des informations et paramètres, des modèles d'e-mail, des conditions du signataire, des domaines d'envoi et des webhooks de l'entreprise. `GET /company` renvoie uniquement `id`, `name` et `language` aux autres clés. Avec `expiration_hours: 0`, une demande de signature n'expire jamais. La spécification indique le format des horodatages. |
 | [v1.45.0](#v1-45-0) | 2026-11-24 | Version mineure | Cadres de vérification de signature par demande de signature : `show_signature_frame` se définit à la création, avec create-and-send, `PATCH` et `PUT` tant que la demande est un brouillon, et `GET` le renvoie ; `null` utilise la valeur de l'espace de travail, puis celle de l'entreprise ; le schéma des paramètres de la réponse de modèle s'appelle `TemplateResponseSettings` |
 | [v1.43.0](#v1-43-0) | 2026-11-15 | Version mineure | Pagination et totaux de la liste : pages et totaux exacts sur `GET /signing-requests` pour les listes de statuts qui contiennent exactement un statut parmi `in_progress` et `expired`, `400 VALIDATION_ERROR` lorsque plus de 50 000 demandes de signature devraient être vérifiées ; `message` et `sub_type` du webhook de rebond nettoyés ; vrai `workspace.name` dans cinq événements de webhook ; règles des noms de destinataires dans les éditeurs et règles de préparation de `/users` ; un `PUT` qui ajoute un signataire ou un approbateur exige `first_name` et une adresse e-mail |
 | [v1.42.0](#v1-42-0) | 2026-11-12 | Version mineure | Refus liés au cycle de vie : `409 DECLINED` à l'annulation, `409 DECLINED` et `409 EXPIRED` au renvoi, `code` sur les refus de `send` ; `GET /signing-requests?status=declined` renvoie les demandes refusées ; huit noms d'événements de webhook que Firma.dev n'envoie jamais sont retirés, avec un tableau `warnings` sur `POST /webhooks` et `PUT /webhooks/{id}` ; nouvel événement `signing_request.recipient.email_bounced` ; `all_complete` vaut `true` uniquement lorsque tous les signataires et approbateurs ont terminé ; charges utiles plus complètes pour `signing_request.viewed` et `signing_request.completed` |
@@ -143,6 +144,48 @@ Des frais de notaire impayés sont réglés dans la minute qui suit l'arrivée d
 - Sélectionnez un téléchargement notarial avec `artifact`, gérez les codes `NOTARIZATION_*` et envoyez `document_id` avec `notarized_instrument` pour une demande contenant plusieurs documents.
 - Abonnez les webhooks d'entreprise et d'espace de travail selon les portées des [Événements notariaux](/fr/guides/webhooks#événements-notariaux).
 - Traitez l'interrupteur de l'entreprise, l'interrupteur de la plateforme et une pause multi-documents temporaire comme des états distincts.
+
+---
+
+## v1.45.1
+
+**Date de sortie :** 15 décembre 2026
+
+**Type de version :** Version corrective
+
+**Spécification OpenAPI :** [Télécharger la spécification v1.45.1](/api-reference/v01.45.01/openapi-v01.45.01.fr.json)
+
+### Les opérations à l'échelle du compte nécessitent la clé API d'administration du compte
+
+Les opérations à l'échelle du compte nécessitent désormais la clé API de l'espace de travail protégé de votre entreprise, qui est votre clé API d'administration du compte. Si vous les appelez avec la clé de tout autre espace de travail, elles renvoient `403` avec le code `PROTECTED_KEY_REQUIRED` :
+
+- `POST /workspaces`
+- `PUT /company`, `PATCH /company`, `POST /company/logo`, `DELETE /company/logo`, `GET /company/settings`, `PUT /company/settings`
+- `GET /company/email-templates`, `PUT /company/email-templates/{email_type}`, `DELETE /company/email-templates/{email_type}`
+- `GET /company/signer-terms`, `PUT /company/signer-terms/{language}`, `DELETE /company/signer-terms/{language}`
+- Tous les endpoints de `/company/domains`
+- Webhooks d'entreprise. Les opérations `GET /webhooks` et `POST /webhooks` sans `workspace_id` ; `GET`, `PUT` et `DELETE /webhooks/{id}` et `POST /webhooks/{id}/test` pour un webhook qui n'appartient à aucun espace de travail ; `POST /webhooks/rotate-secret` ; `GET /webhooks/secret-status`
+
+`GET /company` répond toujours à toutes les clés du compte. Avec la clé d'un autre espace de travail, il renvoie uniquement `id`, `name` et `language`.
+
+Une clé d'espace de travail conserve un accès complet à son propre espace, y compris aux webhooks créés en renseignant `workspace_id` avec cet espace. Consultez [Les opérations à l'échelle du compte nécessitent la clé API d'administration du compte](/fr/guides/authentication#les-opérations-à-l’échelle-du-compte-nécessitent-la-clé-api-d’administration-du-compte).
+
+### Demandes de signature sans expiration
+
+`expiration_hours` accepte `0` dans les modèles et les demandes de signature. Avec cette valeur, la demande de signature n'expire jamais. Auparavant, le minimum était de `1`. Toute valeur inférieure à `0` est refusée avec `400`.
+
+- `GET /signing-requests/{id}` renvoie `expires_at: null` pour une demande qui n'expire jamais et ne la signale jamais comme expirée.
+- Un rappel avec `hours_before_expiration` nécessite que la demande ait une échéance. Si vous appelez `POST /signing-requests/create-and-send` avec `expiration_hours: 0`, le rappel n'est pas créé et la réponse contient un avertissement. La demande est tout de même envoyée.
+
+### Format des horodatages
+
+La spécification indique désormais le format des horodatages. Tous les champs de réponse documentés comme `date-time` utilisent le format ISO 8601 en UTC, avec zéro à six chiffres pour la fraction de seconde et un fuseau écrit `Z` ou `+00:00`. Les horodatages des exemples, les deux exemples de révocation de JWT et les clés de date des exemples de rappels correspondent désormais aux valeurs renvoyées par l'API.
+
+### Notes de migration
+
+- Si vous appelez l'une des opérations ci-dessus avec la clé d'un autre espace de travail, utilisez votre clé API d'administration du compte. Pour les webhooks, vous pouvez également renseigner `workspace_id` avec l'espace de travail associé à votre clé.
+- Si votre intégration supposait que `expiration_hours` valait au moins `1`, acceptez `0` et `expires_at: null`.
+- Si vous lisez `account_owner`, `account_owner_email`, `website`, `icon_url`, `credits`, `created_date` ou `updated_date` dans la réponse de `GET /company`, appelez cet endpoint avec votre clé API d'administration du compte.
 
 ---
 
@@ -376,7 +419,7 @@ Depuis le 17 octobre 2026, un document qui ne peut pas être lu comme un PDF, y 
 
 **Type de version :** Version mineure
 
-**Spécification OpenAPI :** [Télécharger la spécification v1.40.0](/api-reference/v01.40.00/openapi-v01.40.00.fr.json)
+**Spécification OpenAPI :** [Télécharger la spécification v1.40.0](https://raw.githubusercontent.com/Firma-esign/firma-docs/6c081a11393a25b5969afacf62d4185fa00d1159/api-reference/v01.40.00/openapi-v01.40.00.fr.json)
 
 ### Boutons de la page de signature
 

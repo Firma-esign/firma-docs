@@ -16,7 +16,22 @@ Todos los endpoints de la API requieren autenticación mediante una clave API en
 
 Tu clave API autentica tus solicitudes y determina a qué recursos del espacio de trabajo puedes acceder. Cada espacio de trabajo tiene su propia clave API única, que puedes obtener a través del endpoint [Get Workspace](/es/api-reference/workspaces/get-a-workspace).
 
-**Espacio de trabajo protegido**: cada cuenta de empresa tiene un espacio de trabajo protegido que no se puede eliminar. Este espacio de trabajo protegido contiene la clave API principal de tu cuenta, la cual tiene acceso a todos los endpoints de espacios de trabajo, claves API, empresa/cuenta y webhooks. Usa esta clave para operaciones a nivel de cuenta o cuando necesites gestionar varios espacios de trabajo.
+**Espacio de trabajo protegido**: cada cuenta de empresa tiene un espacio de trabajo protegido que no se puede eliminar. Su clave API es tu clave API de administración de la cuenta y da acceso a todos los endpoints de espacios de trabajo, claves API, empresa/cuenta y webhooks. Usa esta clave para operaciones a nivel de cuenta o cuando necesites gestionar varios espacios de trabajo.
+
+### Las operaciones a nivel de cuenta requieren la clave API de administración de la cuenta
+
+La clave API de cualquier otro espacio de trabajo solo permite operar dentro de ese espacio. Si llamas a una operación a nivel de cuenta con la clave de otro espacio de trabajo, la API responde con `403` y el código `PROTECTED_KEY_REQUIRED`:
+
+- Creación de un espacio de trabajo con `POST /workspaces`
+- Datos y configuración de la empresa con `PUT /company`, `PATCH /company`, `POST /company/logo`, `DELETE /company/logo`, `GET /company/settings`, `PUT /company/settings`
+- Plantillas de correo electrónico de la empresa con `GET /company/email-templates`, `PUT /company/email-templates/{email_type}`, `DELETE /company/email-templates/{email_type}`
+- Términos del firmante de la empresa con `GET /company/signer-terms`, `PUT /company/signer-terms/{language}`, `DELETE /company/signer-terms/{language}`
+- Dominios de envío de la empresa en todos los endpoints de `/company/domains`
+- Webhooks de empresa. Las operaciones `GET /webhooks` y `POST /webhooks` sin `workspace_id`; `GET /webhooks/{id}`, `PUT /webhooks/{id}`, `DELETE /webhooks/{id}` y `POST /webhooks/{id}/test` para un webhook que no pertenece a ningún espacio de trabajo; `POST /webhooks/rotate-secret`; `GET /webhooks/secret-status`
+
+`GET /company` responde a todas las claves de la cuenta. Si lo llamas con la clave de otro espacio de trabajo, solo devuelve `id`, `name` y `language`.
+
+Una clave de espacio de trabajo conserva el acceso completo a su propio espacio, incluidos los webhooks creados con `workspace_id` configurado para ese espacio y el secreto de firma del espacio (`POST /workspaces/{id}/webhooks/rotate-secret`, `GET /workspaces/{id}/webhooks/secret-status`).
 
 ### Modo de prueba (claves live vs. test)
 
@@ -199,6 +214,15 @@ Si tu clave API falta o es inválida, recibirás una respuesta `401 Unauthorized
   "error": "Unauthorized",
   "code": "UNAUTHORIZED",
   "message": "Invalid or missing API key"
+}
+```
+
+Si una operación requiere la clave API de administración de la cuenta y envías la clave de otro espacio de trabajo, recibirás una respuesta `403 Forbidden`:
+
+```json
+{
+  "error": "This operation requires a protected workspace API key",
+  "code": "PROTECTED_KEY_REQUIRED"
 }
 ```
 

@@ -53,8 +53,8 @@ Firma envoie les types d'événements suivants :
 ### Événements de cachet dans les demandes de signature
 
 - `signing_request.seal.applied` - Cachet appliqué à un document
-- `signing_request.seal.paused` - Participant de cachet mis en pause (cachet révoqué avec arrêt des applications en cours, ou incohérence d'intégrité)
-- `signing_request.seal.swapped` - Participant de cachet en pause échangé contre un autre cachet
+- `signing_request.seal.paused` - Participant de cachet mis en pause (cachet révoqué avec arrêt des applications en attente, ou incohérence d'intégrité)
+- `signing_request.seal.swapped` - Participant de cachet en pause réaffecté à un autre cachet
 
 ### Événements d'espace de travail
 
@@ -91,7 +91,9 @@ Il n'existe aucun webhook d'expiration de commission. Firma.dev envoie les rappe
 
 ## Deux niveaux d'activation
 
-La livraison des webhooks nécessite que **les deux interrupteurs soient activés** : un interrupteur par webhook et un interrupteur maître au niveau du compte. Les deux sont indépendants, si bien qu'un webhook peut être créé et activé correctement sans jamais déclencher le moindre événement.
+Pour qu'un webhook soit livré, son propre interrupteur et l'interrupteur maître de sa portée doivent être activés. Les webhooks d'entreprise utilisent l'interrupteur maître de l'entreprise. Les webhooks d'un espace de travail utilisent l'interrupteur maître de cet espace de travail et ne nécessitent pas l'activation de l'interrupteur de l'entreprise.
+
+Un webhook créé sans `workspace_id` est un webhook d'entreprise. Les webhooks d'entreprise, `POST /webhooks/rotate-secret` et `GET /webhooks/secret-status` nécessitent votre clé API d'administration du compte (la clé de l'espace de travail protégé). La clé d'un autre espace de travail reçoit `403 PROTECTED_KEY_REQUIRED`. Si vous utilisez une clé d'espace de travail, créez le webhook en renseignant `workspace_id` avec l'espace associé à cette clé. Consultez [Les opérations à l'échelle du compte nécessitent la clé API d'administration du compte](/fr/guides/authentication#les-opérations-à-l’échelle-du-compte-nécessitent-la-clé-api-d’administration-du-compte).
 
 | Interrupteur | Portée | Où il est défini |
 | --- | --- | --- |
@@ -131,7 +133,7 @@ curl -X POST "https://api.firma.dev/functions/v1/signing-request-api/webhooks" \
 ```
 
 <Note>
-  Votre URL de webhook doit utiliser HTTPS et répondre en moins de 5 secondes. Utilisez `POST /webhooks/{id}/test` après la création pour vérifier que votre point de terminaison reçoit correctement les événements.
+  Votre URL de webhook doit utiliser HTTPS et répondre dans un délai de 5 secondes. Utilisez `POST /webhooks/{id}/test` après la création pour vérifier que votre point de terminaison reçoit correctement les événements.
 </Note>
 
 ## Structure de la charge utile du webhook
@@ -430,7 +432,7 @@ Faites la rotation de votre secret de signature de webhook depuis le tableau de 
 
 **Mise en œuvre** : Vérifiez `X-Firma-Signature` avec le secret configuré pour votre point de terminaison. Si cette vérification échoue, vérifiez `X-Firma-Signature-Old` avec le même secret. Jusqu'au déploiement du nouveau secret, le secret configuré est le précédent, qui est celui avec lequel `X-Firma-Signature-Old` est signée. Après son déploiement, `X-Firma-Signature` correspond. Déployez le nouveau secret dans les 7 jours et configurez un seul secret à la fois : un point de terminaison qui accepte les deux secrets continue à faire confiance à l'ancien.
 
-### Si un secret risque d'être compromis
+### Si un secret a pu être compromis
 
 1. Faites immédiatement la rotation du secret.
 2. Déployez sans attendre le nouveau secret sur votre point de terminaison.
@@ -444,7 +446,7 @@ Firma ne suit pas les redirections HTTP lors de la livraison des webhooks. Enreg
 Firma réessaie automatiquement les livraisons de webhook échouées :
 
 - **Tentatives** : Jusqu'à 3 par événement : immédiatement, puis au moins 5 minutes après le premier échec, puis au moins 1 heure après le deuxième. Les nouvelles tentatives s'exécutent selon un cycle de 5 minutes, prévoyez donc environ 5 à 10 minutes, puis 60 à 65 minutes, ou davantage si de nombreuses nouvelles tentatives sont en file d'attente.
-- **Délai d'expiration** : Votre point de terminaison doit répondre en moins de 5 secondes
+- **Délai d'expiration** : Votre point de terminaison doit répondre dans un délai de 5 secondes
 - **Succès** : Tout code de statut 2xx indique un succès. Les redirections comptent comme des échecs.
 - **Même événement, nouvelle signature** : Chaque tentative contient le même `X-Firma-Delivery` et, pour les événements réels, le même `id` de charge utile, et est signée à nouveau avec un nouvel horodatage. L'ordre des clés JSON du corps d'une nouvelle tentative peut différer de celui de la première, vérifiez donc toujours le corps brut exactement tel qu'il a été reçu.
 - **Désactivation automatique** : Lorsque `consecutive_failures` atteint 50, le webhook est désactivé automatiquement et Firma envoie un e-mail au propriétaire du compte. Réactivez-le avec `PUT /webhooks/{id}` (`"enabled": true`) ou dans le tableau de bord.
@@ -527,7 +529,7 @@ C'est la cause la plus fréquente des signalements « mon webhook ne fonctionne 
 **Délais d'expiration / Erreurs 504**
 
 - Répondez immédiatement avec 200, traitez de manière asynchrone
-- Vérifiez que votre point de terminaison répond en moins de 5 secondes
+- Vérifiez que votre point de terminaison répond dans un délai de 5 secondes
 - Utilisez des tâches/files d'attente en arrière-plan pour le traitement lourd
 
 **Événements dupliqués**
@@ -556,7 +558,7 @@ ngrok http 3000
 
 - Vérifiez les signatures HMAC sur toutes les requêtes de webhook
 - Gérez la rotation des signatures (vérifiez à la fois `X-Firma-Signature` et `X-Firma-Signature-Old`)
-- Répondez avec 200 en moins de 5 secondes
+- Répondez avec 200 dans un délai de 5 secondes
 - Traitez les événements de manière asynchrone (files d'attente/tâches en arrière-plan)
 - Mettez en œuvre l'idempotence en utilisant l'`id` de l'événement
 - Stockez le secret de signature de manière sécurisée (variable d'environnement ou gestionnaire de secrets)

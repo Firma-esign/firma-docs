@@ -156,7 +156,7 @@ A code you enter at sign-up that is refused doesn't stop the account from being 
 
 <Accordion title="Where do I download invoices, and how do I add my company name and VAT number?">
 
-Download invoices from **Account > Credits & Billing**, and add your company details before checkout. Enter your company name, billing address, and VAT number in the **Add tax number** step of the Paddle checkout before you pay. To correct an already-issued invoice, contact support through **Help** in the dashboard sidebar with the invoice number, company name, billing address, and VAT ID. It's reissued and shown via the same View link.
+Download invoices from **Account > Credits & Billing**, and add your company details before checkout. Enter your company name, billing address, and VAT number in the **Add tax number** step of the Paddle checkout before you pay. Paddle, the payment provider, calculates the tax from the country and, for a business, the tax number you enter at checkout, so check both before you pay. The dashboard has no billing address or tax setting to change afterward. To correct an already-issued invoice, contact support through **Help** in the dashboard sidebar with the invoice number, company name, billing address, and VAT ID. It's reissued and shown via the same View link.
 
 **See:** [Platform Updates: Invoice downloads](/guides/platform-updates#invoice-downloads)
 
@@ -181,6 +181,12 @@ Yes, auto-recharge is available. Buy credits any time from **Account > Credits &
 ## Sending signing requests
 
 <AccordionGroup>
+
+<Accordion title="What is an envelope, and is it the same as a signing request?">
+
+Yes. Other e-signature tools call it an envelope; Firma.dev calls it a signing request. A signing request is one or more documents, up to 20, sent to recipients who sign, approve, or receive a copy. Sending one signing request uses one credit, however many signers or documents it has.
+
+</Accordion>
 
 <Accordion title="How do I send my first signing request from a PDF in the dashboard?">
 
@@ -209,6 +215,19 @@ If the editor shows "The signing order is invalid.", the recipients were changed
 Through the API, `order` values only need to sort correctly. When the request has an organization seal, recipients and seals must form one sequence that starts at 1 with no gaps.
 
 **See:** [Signing patterns: Sequential signing](/guides/signing-patterns#pattern-sequential-signing-known-recipients), [Signing patterns: Parallel signing](/guides/signing-patterns#pattern-parallel-signing)
+
+</Accordion>
+
+<Accordion title="How do I send a copy of the signed document to someone who doesn't sign?">
+
+Add them as a CC recipient:
+
+- In a signing request, open the **Signers** tab (users icon) and click **Add CC**.
+- In a template, click **Add CC** on the **Template Users** tab.
+
+CC recipients don't sign and are not part of the signing order. When the request is finished, they receive the completion email with the signed document, as an attachment or a download link, even when **Send Finish Email** is off.
+
+Through the API, add the recipient to `recipients` with `designation` set to `"CC"`.
 
 </Accordion>
 
@@ -426,7 +445,9 @@ A manually specified field returns a `400` error when `x+width>100` or `y+height
 
 Place literal marker text in the document and pass an `anchor_tags` array on a document-based create request, up to 100 tags per request.
 
-Anchor tags accept every field type, and also `dropdown_options`, `format_rules`, `multi_group_id`, and `conditions`.
+Anchor tags accept every field type, and also `dropdown_options`, `format_rules`, `multi_group_id`, and `conditions`. For example, set `format_rules.dateFormat` on a `date` anchor tag to choose the date format of the field it creates.
+
+**See:** [Anchor tags](/guides/anchor-tags)
 
 </Accordion>
 
@@ -460,6 +481,18 @@ This works the same way on anchor-tag-placed fields, since anchor tags accept `f
 
 </Accordion>
 
+<Accordion title="Can I show a hint or placeholder inside an empty field?">
+
+Yes. The signing page shows a field's `variable_name` as the placeholder while the field is empty: inside a field the signer types into, such as a text, text area, email, or number field, and as the empty choice of a dropdown. A readable name such as "Company registration number" tells the signer what to enter.
+
+In the dashboard, select the field and type the text in **Label** (template editor) or **Field Label** (signing request editor) on the **Properties** tab.
+
+`variable_name` never fills in a value. To prefill a field, use `format_rules.prefilledData`.
+
+**See:** [Field prefilling](/guides/field-prefilling)
+
+</Accordion>
+
 <Accordion title="Why does field text shrink or get cut off, and can I set a font size?">
 
 Text fields automatically shrink to fit the field's box when a value overflows, down to a default floor of 8px.
@@ -477,7 +510,7 @@ Assign the same `multi_group_id` to a set of fields to link them into a group.
 
 A selected radio option's stored value is the literal string `"true"`.
 
-A `checkbox` field renders as a native checkbox input, not a custom checkmark icon.
+While the signer fills it in, a `checkbox` field is a standard checkbox in your primary brand color. A selected radio button shows a green checkmark, and so does a checked checkbox once it is completed, both on the signing page and in the signed PDF. The green is fixed, and no dashboard or API setting changes it.
 
 </Accordion>
 
@@ -535,6 +568,20 @@ Select the Date field on the page in the template or signing request editor, and
 In the template editor, select a format explicitly, even if the list already shows one.
 
 The signer sees the chosen format, and the signed document and the completion certificate print it. Through the API, set `format_rules.dateFormat` on the field. The API and webhooks always return the value in ISO format, `yyyy-MM-dd`.
+
+On an anchor tag, put the format in the tag's `format_rules`, also with `POST /signing-requests/create-and-send`. The field the tag creates keeps it:
+
+```json
+{
+  "anchor_string": "{{DATE}}",
+  "type": "date",
+  "recipient_id": "temp_1",
+  "date_signing_default": true,
+  "format_rules": { "dateFormat": "dd/MM/yyyy" }
+}
+```
+
+There is no workspace or company default date format, so set the format on each Date field.
 
 </Accordion>
 
@@ -632,6 +679,8 @@ Signers can draw or type their signature, you can require hand-drawn signatures,
 
 Typing auto-detects the signer's script (Latin, Cyrillic, Greek, Japanese, Korean) from their name and offers matching font styles; there's no separate upload-an-image option. Set `hand_drawn_only` to `true` on the signing request or template to remove the Type tab and require drawing.
 
+In the dashboard, open the template or signing request editor, select the settings tab (document icon), and turn on **Hand-drawn signatures only**. In a signing request, change it before you send the request.
+
 Firma.dev does not support signer-supplied X.509 certificates; it applies its own PAdES seal to the completed document server-side.
 
 **See:** [Signing patterns](/guides/signing-patterns)
@@ -687,7 +736,7 @@ The company setting is the default. A workspace, a template, or a signing reques
 - **Show**: show the QR code.
 - **Hide**: don't show the QR code.
 
-Through the API, set the company default with `show_qr_code` (`true` or `false`) in `PUT /company/settings`. Override it with `show_qr_code` set to `true`, `false`, or `null` (follow the level above) in `PUT /workspace/{workspace_id}/settings` for a workspace, and in `settings` of a template or signing request. A signing request created from a template copies the template's value.
+Through the API, set the company default with `show_qr_code` (`true` or `false`) in `PUT /company/settings`, called with your account admin API key. Override it with `show_qr_code` set to `true`, `false`, or `null` (follow the level above) in `PUT /workspace/{workspace_id}/settings` for a workspace, and in `settings` of a template or signing request. A signing request created from a template copies the template's value.
 
 In the dashboard:
 
@@ -1078,6 +1127,8 @@ To make a data-protection request, use **Help > Contact support** in the dashboa
 
 The completion certificate is generated in your workspace's configured language, not the individual signer's language or a signing-request-level override, and yes, it can show your logo. It uses a fallback chain: workspace logo, then company logo, then Firma.dev's default logo, and it prints the workspace's own name. Certificate timestamps use the workspace's configured timezone, falling back to UTC if none is set.
 
+To change the certificate's language, open the workspace, select **Settings > Email Templates**, and set **Workspace Language**. It applies to certificates generated after the change. A `language` set on a signing request changes the language of its emails, not the certificate.
+
 </Accordion>
 
 <Accordion title="Are archive timestamps renewed over time, and what happens if a signature is challenged?">
@@ -1144,19 +1195,19 @@ For a technical or commercial conversation, use **Help > Contact support** in th
 
 <Accordion title="What is the protected/default workspace, and why do I get a 403 PROTECTED_WORKSPACE error?">
 
-Every company gets exactly one default workspace, created automatically at signup and flagged `protected`.
+Every company gets exactly one default workspace, created automatically at signup and flagged `protected`. Its API key is your account admin API key.
 
-It's meant to be managed from the dashboard rather than the API; calling a management endpoint against it with a regular API key returns a `403` with code `PROTECTED_WORKSPACE`.
+The workspace itself is managed from the dashboard rather than the API: a workspace management endpoint that targets it returns a `403` with code `PROTECTED_WORKSPACE`, whichever API key you use. Reading it with `GET /workspaces/{workspace_id}` works.
 
-For account-wide settings, use:
+For account-wide settings, call this endpoint with your account admin API key:
 
 ```text
 PUT /company/settings
 ```
 
-This endpoint accepts `default_timezone` and `language`, among other fields. For anything you need to manage directly via the API, create separate, non-protected workspaces instead.
+This endpoint accepts `default_timezone` and `language`, among other fields. Called with another workspace's key, it returns a `403` with code `PROTECTED_KEY_REQUIRED`. For anything you need to manage directly via the API, create separate, non-protected workspaces instead.
 
-**See:** [Workspaces: Edge cases & troubleshooting](/guides/creating-workspaces#edge-cases-&-troubleshooting), [Workspace Settings: Update workspace settings](/guides/workspace-settings#update-workspace-settings)
+**See:** [Authentication: Account-wide operations](/guides/authentication#account-wide-operations-need-the-account-admin-key), [Workspaces: Edge cases & troubleshooting](/guides/creating-workspaces#edge-cases-&-troubleshooting), [Workspace Settings: Update workspace settings](/guides/workspace-settings#update-workspace-settings)
 
 </Accordion>
 

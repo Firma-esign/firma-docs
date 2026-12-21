@@ -1,0 +1,241 @@
+---
+title: "Vercel AI SDK"
+description: "Connectez les agents Vercel AI SDK aux modèles et aux demandes de signature de Firma.dev avec @firma-dev/ai-sdk-tools."
+---
+
+Utilisez `@firma-dev/ai-sdk-tools` pour ajouter huit outils Firma.dev aux agents créés avec le [Vercel AI SDK](https://ai-sdk.dev). Passez `firmaTools()` dans l'option `tools` de `generateText`, de `streamText` ou d'un `ToolLoopAgent` pour lister et consulter les modèles, envoyer des demandes de signature, suivre leur avancement, télécharger les documents signés et annuler des demandes. Par défaut, les envois et les annulations nécessitent une approbation humaine.
+
+## Prérequis
+
+- Un [compte Firma.dev](https://app.firma.dev) avec une clé API
+- Node.js 22 ou une version ultérieure
+- AI SDK 7 (`ai` version `^7.0.178`) et Zod (`^3.25.76` ou `^4.1.8`)
+- Une clé API AI Gateway pour le modèle utilisé dans les exemples de ce guide
+- Un modèle Firma.dev avec des champs de signature configurés, si vous souhaitez envoyer des documents
+
+## Installation
+
+<CodeGroup>
+
+```bash npm
+npm install @firma-dev/ai-sdk-tools 'ai@^7.0.178' 'zod@^4.1.8'
+```
+
+```bash pnpm
+pnpm add @firma-dev/ai-sdk-tools 'ai@^7.0.178' 'zod@^4.1.8'
+```
+
+```bash yarn
+yarn add @firma-dev/ai-sdk-tools 'ai@^7.0.178' 'zod@^4.1.8'
+```
+
+```bash bun
+bun add @firma-dev/ai-sdk-tools 'ai@^7.0.178' 'zod@^4.1.8'
+```
+
+</CodeGroup>
+
+## Configurez vos clés API
+
+La clé API principale de votre compte se trouve sur la page **Tableau de Bord**. Retrouvez les clés live et test de chaque espace de travail dans son onglet **Info**. Définissez les variables d'environnement suivantes sur votre serveur. Chargez-les avant d'exécuter les exemples.
+
+```bash .env
+FIRMA_API_KEY=your-firma-api-key
+AI_GATEWAY_API_KEY=your-gateway-api-key
+```
+
+Le package lit `FIRMA_API_KEY` à chaque requête API, sauf si vous spécifiez `apiKey` dans `firmaTools({ apiKey: process.env.MY_FIRMA_KEY })`. Il transmet la clé brute comme valeur de l'en-tête `Authorization`.
+
+Utilisez la clé **test** de l'espace de travail pendant le développement. Les demandes de test ne consomment pas de crédits et portent un filigrane, mais elles envoient quand même les e-mails d'invitation si ces derniers sont activés. Utilisez votre propre adresse e-mail pour les envois de test. Consultez le guide d'[authentification](/fr/guides/authentication#mode-test-clés-live-et-test).
+
+<Warning>
+  Conservez les clés API côté serveur. Exécutez les outils dans un gestionnaire de route, une action serveur ou une tâche backend. N'exposez jamais les clés dans le code exécuté par le navigateur.
+</Warning>
+
+## Prise en main
+
+Pour cet exemple en lecture seule, exposez uniquement l'outil qui liste les demandes de signature.
+
+```ts
+import { generateText, isStepCount } from 'ai';
+import { firmaTools } from '@firma-dev/ai-sdk-tools';
+
+const { listSigningRequests } = firmaTools();
+const { text } = await generateText({
+  model: 'openai/gpt-5-mini',
+  prompt: 'Which of my signing requests are still in progress, and who has not signed yet?',
+  tools: { listSigningRequests },
+  stopWhen: isStepCount(5),
+});
+
+console.log(text);
+```
+
+Le modèle peut appeler `listSigningRequests` avec `status: "in_progress"` et utiliser les types de rôle et les valeurs `finishedDate` des destinataires pour savoir qui doit encore signer. Les résultats sont paginés.
+
+## Outils
+
+| Outil | Fonction | Approbation par défaut |
+|---|---|---|
+| `listTemplates` | Liste les modèles avec leurs rôles de signature (`templateUserId`, type et ordre) et le nombre de destinataires en copie (CC) | Non |
+| `getTemplate` | Renvoie le nombre de pages d'un modèle, son délai d'expiration par défaut, le nombre de champs, les rôles de signature et les destinataires en copie | Non |
+| `listSigningRequests` | Liste les demandes de signature par statut, nom, adresse e-mail ou nom du signataire et date de création | Non |
+| `getSigningRequest` | Renvoie le statut d'une demande, ses dates, `certificateGenerated` et l'avancement des destinataires | Non |
+| `getSigningRequestStatus` | Renvoie le statut de 1 à 100 demandes distinctes, leurs dates, `certificateReady` et le statut des destinataires et des cachets | Non |
+| `downloadSignedDocument` | Renvoie une URL de téléchargement temporaire pour le PDF signé final ou une copie partielle | Non |
+| `sendTemplateForSignature` | Crée une demande de signature à partir d'un modèle et l'envoie aux destinataires | Oui |
+| `cancelSigningRequest` | Annule une demande envoyée qui n'a été ni finalisée, ni refusée, ni déjà annulée. Définissez `notifySigners: false` pour désactiver les e-mails d'annulation | Oui |
+
+Sélectionnez les outils dans l'objet pour exposer uniquement les opérations dont votre application a besoin.
+
+```ts
+const { listSigningRequests, getSigningRequest } = firmaTools();
+```
+
+Passez ces options à `firmaTools()` selon vos besoins.
+
+| Option | Valeur par défaut | Description |
+|---|---|---|
+| `apiKey` | `process.env.FIRMA_API_KEY` | Clé API |
+| `requireApproval` | `true` | Indique que l'envoi et l'annulation nécessitent une approbation |
+| `includeSigningLink` | `false` | Si l'option est activée, inclut le lien de signature du premier signataire dans un résultat `sent` |
+| `baseUrl` | `https://api.firma.dev/functions/v1/signing-request-api` | URL de base de l'API |
+| `fetch` | `fetch` global | Implémentation personnalisée de fetch |
+
+## Suivre l'avancement des signatures
+
+Pour consulter plusieurs demandes, appelez `getSigningRequestStatus` avec `signingRequestIds`, un tableau de 1 à 100 identifiants distincts de demandes de signature. L'outil appelle `GET /signing-requests/status` et renvoie `signingRequests` et `notFound`. Chaque demande contient `id`, `status`, `sentOn`, `finishedOn`, `cancelledOn`, `declinedOn`, `expiresAt` (null si la demande n'expire jamais), `certificateReady`, `recipients` (type de rôle, ordre et statut) et `seals` (cachets d'organisation, avec leur ordre et leur statut).
+
+L'outil supprime les identifiants en double sans tenir compte de la casse. Il rejette une entrée vide, plus de 100 identifiants distincts ou des identifiants contenant des virgules avant de contacter l'API. `notFound` liste les identifiants inconnus ou auxquels la clé ne donne pas accès. L'outil omet les identifiants des destinataires pour protéger les accès à la signature. L'API autorise 60 appels par minute et par clé API sur cette route.
+
+`getSigningRequest` appelle à la fois `GET /signing-requests/{id}` et `GET /signing-requests/{id}/users`. Si une demande a été clôturée avant le jour UTC en cours (annulée, refusée, expirée ou terminée avec son certificat prêt), chaque point de terminaison autorise 20 lectures de cette demande par clé API et par jour UTC. Lorsque la limite quotidienne est appliquée, la lecture suivante renvoie `429 READ_LIMIT_EXCEEDED` avec `details.scope` défini sur `settled_request_daily`.
+
+Dans ce cas, l'outil lève une erreur `FirmaApiError` provenant de l'un ou l'autre des points de terminaison. L'erreur explique que la demande a été clôturée avant aujourd'hui, contient `resetsAt` si l'API le fournit (le prochain minuit UTC) et mentionne `getSigningRequestStatus` et `downloadSignedDocument`, qui sont exempts de cette limite quotidienne. La valeur de `retryAfterSeconds` est null. Cessez d'interroger périodiquement cette demande. Pour réagir aux changements, utilisez les [webhooks](/fr/guides/webhooks). Consultez le guide des [limites de débit](/fr/guides/rate-limits#polling).
+
+## Approuver les envois et les annulations
+
+Par défaut, `sendTemplateForSignature` et `cancelSigningRequest` nécessitent une approbation. Lorsque le modèle appelle l'un de ces outils, l'AI SDK renvoie un élément `tool-approval-request` avant son exécution. Présentez à l'utilisateur le nom de l'outil et ses paramètres d'entrée, puis transmettez sa décision dans un `tool-approval-response`.
+
+Définissez `TOOL_APPROVAL_SECRET` sur une valeur aléatoire longue côté serveur. L'exemple suivant demande une approbation dans le terminal. Remplacez le nom du modèle de document (« Mutual NDA ») et le destinataire par vos propres données de test avant de l'exécuter.
+
+```ts
+import { createInterface } from 'node:readline/promises';
+import { generateText, isStepCount, type ModelMessage } from 'ai';
+import { firmaToolApproval, firmaTools } from '@firma-dev/ai-sdk-tools';
+
+const tools = firmaTools();
+const toolApprovalSecret = process.env.TOOL_APPROVAL_SECRET;
+if (!toolApprovalSecret) throw new Error('Set TOOL_APPROVAL_SECRET.');
+
+const messages: ModelMessage[] = [
+  { role: 'user', content: 'Send the "Mutual NDA" template to Ada Lovelace (ada@example.org) for signature.' },
+];
+
+const first = await generateText({
+  model: 'openai/gpt-5-mini',
+  messages,
+  tools,
+  toolApproval: firmaToolApproval,
+  experimental_toolApprovalSecret: toolApprovalSecret,
+  stopWhen: isStepCount(5),
+});
+messages.push(...first.response.messages);
+
+const approvals = first.content
+  .filter((part) => part.type === 'tool-approval-request')
+  .filter((part) => !part.isAutomatic);
+if (approvals.length > 0) {
+  const cli = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const responses = [];
+    for (const part of approvals) {
+      console.log(part.toolCall.toolName, part.toolCall.input);
+      const answer = await cli.question('Approve this tool call? (y/N) ');
+      responses.push({
+        type: 'tool-approval-response' as const,
+        approvalId: part.approvalId,
+        approved: answer.trim().toLowerCase() === 'y',
+      });
+    }
+    messages.push({ role: 'tool', content: responses });
+  } finally {
+    cli.close();
+  }
+
+  const second = await generateText({
+    model: 'openai/gpt-5-mini',
+    messages,
+    tools,
+    toolApproval: firmaToolApproval,
+    experimental_toolApprovalSecret: toolApprovalSecret,
+    stopWhen: isStepCount(5),
+  });
+  console.log(second.text);
+} else {
+  console.log(first.text);
+}
+```
+
+Regroupez toutes les réponses d'approbation de l'étape dans un seul message avec `role: 'tool'`. Le deuxième appel exécute les outils approuvés et ignore ceux qui ont été refusés. Traitez les éventuelles demandes d'approbation suivantes de la même façon.
+
+`firmaToolApproval` exporte `{ sendTemplateForSignature: 'user-approval', cancelSigningRequest: 'user-approval' }` pour l'option `toolApproval` de l'AI SDK. L'objet est prioritaire sur `needsApproval` pour les outils qu'il spécifie. Si vous passez une fonction à `toolApproval`, elle contrôle l'approbation de tous les outils. Renvoyez `'user-approval'` pour l'envoi et l'annulation afin de conserver l'approbation humaine.
+
+Avec `useChat`, les outils en attente d'approbation apparaissent dans les éléments des messages de l'interface avec `state: 'approval-requested'`. Répondez avec `addToolApprovalResponse`. Consultez le guide de l'AI SDK sur [l'utilisation et l'approbation des outils](https://ai-sdk.dev/docs/ai-sdk-ui/chatbot-tool-usage).
+
+<Warning>
+  Si votre serveur reçoit l'historique des messages du client, définissez `experimental_toolApprovalSecret` à chaque appel de `generateText` ou `streamText`, y compris celui qui traite les réponses d'approbation. L'AI SDK utilise le secret pour signer les demandes d'approbation et vérifier le nom de l'outil, l'identifiant de l'appel et les paramètres d'entrée correspondants avant l'exécution. Conservez le secret côté serveur et utilisez `ai` en version `7.0.178` ou une version ultérieure compatible de la branche 7.x.
+</Warning>
+
+<Note>
+  `firmaTools({ requireApproval: false })` retire l'indicateur `needsApproval` par défaut des outils. L'option `toolApproval` reste prioritaire si vous la définissez. Désactivez l'approbation uniquement si votre application confirme déjà chaque envoi et chaque annulation.
+</Note>
+
+## Envoyer à partir d'un modèle
+
+`sendTemplateForSignature` accepte un `templateId` et un tableau `recipients`. Renseignez `firstName` et `email` pour chaque destinataire et, si nécessaire, `lastName` et `templateUserId`. Utilisez `name` et `expirationHours` pour remplacer le nom et le délai d'expiration du modèle. `expirationHours` accepte un entier de 0 à 8760. La valeur `0` indique que la demande n'expire jamais.
+
+L'outil consulte d'abord le modèle, puis envoie la demande avec `POST /signing-requests/create-and-send`.
+
+- Indiquez un destinataire par rôle de signature. Utilisez le `templateUserId` de `getTemplate` ou `listTemplates` pour attribuer un rôle précis. L'outil affecte les autres destinataires aux rôles libres dans l'ordre de signature.
+- Chaque destinataire hérite du type de rôle (`Signer` ou `Approver`) et de l'ordre. La demande conserve les champs et les paramètres du modèle ainsi que les destinataires en copie.
+- Si le modèle ne comporte aucun rôle de signature, indiquez un seul destinataire comme signataire, sans `templateUserId`.
+- Si le nombre de destinataires est incorrect ou qu'un identifiant de rôle est inconnu ou attribué deux fois, l'outil renvoie `not_sent` avec `RECIPIENTS_DO_NOT_MATCH_TEMPLATE` avant tout envoi.
+- Si le modèle comprend un rôle de notaire, l'outil renvoie `not_sent` avec `NOTARY_TEMPLATE_NOT_SUPPORTED` avant tout envoi.
+
+### Résultats de l'envoi
+
+Le package ne relance jamais automatiquement un envoi. Répéter l'opération pourrait créer une deuxième demande de signature. L'outil renvoie un champ `outcome`.
+
+| Résultat | Signification |
+|---|---|
+| `sent` | La demande a été créée et envoyée. Contient `signingRequestId`, `name`, `recipients` et `invitationEmailSent`, qui vaut false uniquement si l'API indique que les e-mails d'invitation sont désactivés. |
+| `not_sent` | Aucune demande n'a été créée. Contient `errorCode` et `message`. Ce résultat couvre notamment les échecs de lecture du modèle, les destinataires qui ne correspondent pas aux rôles, les erreurs de validation de l'API, les limites de débit et les réponses `503` dont le corps d'erreur de Firma.dev contient le code `ANCHOR_DISABLED_EDGE` ou `SEALS_DISABLED`. |
+| `already_sent` | L'API a répondu `409 ALREADY_SENT` avec l'identifiant d'une demande déjà envoyée. Contient `signingRequestId`, `name`, `status` et `message`. Aucune nouvelle demande n'a été envoyée. |
+| `may_have_been_sent` | L'API n'a pas confirmé le résultat (par exemple à cause d'une erreur réseau, d'une réponse illisible ou d'une erreur serveur), ou a renvoyé `409 SEND_EFFECTS_EXIST` ou `409 SEND_IN_PROGRESS`, indiquant qu'une demande peut subsister. Une réponse `409 ALREADY_SENT` ou `409 SEND_EFFECTS_EXIST` sans identifiant de demande produit également ce résultat. Contient `errorCode`, `message` et un `signingRequestId` qui peut être null. Consultez `listSigningRequests` ou le tableau de bord Firma.dev avant de renvoyer. |
+
+### Liens de signature
+
+Par défaut, l'outil omet le lien de signature du premier signataire dans son résultat. Ce lien constitue un moyen d'accès à la signature. Firma.dev envoie les invitations par e-mail lorsque l'envoi de l'e-mail d'invitation est activé dans le modèle.
+
+Pour la signature intégrée, passez `firmaTools({ includeSigningLink: true })`. Le résultat `sent` contient alors `signingLink`, qui peut être null si l'API ne fournit aucun lien. Activez cette option uniquement si votre application doit remettre le lien directement au signataire. Restreignez l'accès au lien et tenez compte de sa présence dans le contexte du modèle, les journaux du fournisseur et l'historique de conversation.
+
+## Télécharger le document signé
+
+`downloadSignedDocument` accepte un `signingRequestId` et renvoie `available: true`, `status`, `isPartial`, `downloadUrl`, `generatedAt` et `expiresAt` pour une demande de signature électronique. L'URL pointe vers le PDF signé final avec le certificat de finalisation si la demande est terminée, ou vers une copie partielle (`isPartial: true`) si la demande a été envoyée mais reste inachevée, y compris si elle a été annulée, refusée ou a expiré. Téléchargez le fichier avant `expiresAt` ou demandez une nouvelle URL.
+
+Si l'API renvoie `409` ou `503`, l'outil renvoie `available: false` avec `reason`, `message` et `retryAfterSeconds` (null si indisponible). Cela peut se produire si la demande n'a jamais été envoyée ou si le document est encore en cours de génération. Attendez que le document soit disponible avant de réessayer et respectez le délai d'attente éventuel.
+
+## Erreurs
+
+Les outils de lecture et `cancelSigningRequest` lèvent généralement une erreur `FirmaApiError` avec `status`, `code` et `message` en cas d'échec d'un appel API. L'AI SDK présente les erreurs d'exécution comme des erreurs d'outil. Le code provient de l'API lorsqu'elle le fournit. À défaut, les erreurs HTTP utilisent `HTTP_<status>`. Par exemple, une clé non valide entraîne une réponse HTTP `401`. En l'absence de clé, l'erreur `MISSING_API_KEY` avec `status: 0` survient avant toute requête.
+
+Les outils de lecture présentent deux exceptions. `getSigningRequest` renvoie `recipients: null` s'il ne peut pas charger les destinataires, sauf en cas d'erreur `429`, qu'il propage. Pour les réponses `409` et `503`, `downloadSignedDocument` renvoie le résultat d'indisponibilité décrit ci-dessus. `sendTemplateForSignature` signale les échecs d'envoi dans son objet de résultat.
+
+Le package ne relance jamais automatiquement les requêtes API. Pour une erreur `429` autre que celle de la limite quotidienne des demandes clôturées, `FirmaApiError` contient `retryAfterSeconds` et ajoute le délai d'attente à son message lorsque l'API fournit un en-tête `Retry-After` valide ou `details.retry_after_seconds`. En cas d'erreur quotidienne `READ_LIMIT_EXCEEDED`, cessez d'interroger périodiquement la demande comme indiqué plus haut. Consultez le guide des [limites de débit](/fr/guides/rate-limits).
+
+## Guides associés
+
+- [Envoyer une demande de signature](/fr/guides/sending-signing-request)
+- [Webhooks](/fr/guides/webhooks), pour réagir à la finalisation d'une demande
+- [Serveur MCP](/fr/guides/mcp), pour les agents basés sur MCP
+- Package sur [npm](https://www.npmjs.com/package/@firma-dev/ai-sdk-tools) et code source sur [GitHub](https://github.com/Firma-esign/firma-ai-sdk-tools)
